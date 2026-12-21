@@ -1,0 +1,85 @@
+import { lazy, Suspense } from 'react';
+import { createBrowserRouter } from 'react-router-dom';
+import { P0FoundationPage } from '@/app/App';
+import { RoleGuard } from '@/app/RoleGuard';
+import { registerUnauthorizedHandler } from '@/api/http';
+
+const StorefrontStub = lazy(() =>
+  import('@/features/storefront/StubPage').then((m) => ({ default: m.StubPage })),
+);
+const LoginPage = lazy(() =>
+  import('@/features/auth/LoginPage').then((m) => ({ default: m.LoginPage })),
+);
+const RegisterPage = lazy(() =>
+  import('@/features/auth/RegisterPage').then((m) => ({ default: m.RegisterPage })),
+);
+const SupplierStub = lazy(() =>
+  import('@/features/supplier/StubPage').then((m) => ({ default: m.StubPage })),
+);
+const WarehouseStub = lazy(() =>
+  import('@/features/warehouse/StubPage').then((m) => ({ default: m.StubPage })),
+);
+const RdcStub = lazy(() =>
+  import('@/features/rdc/StubPage').then((m) => ({ default: m.StubPage })),
+);
+const DeliveryStub = lazy(() =>
+  import('@/features/delivery/StubPage').then((m) => ({ default: m.StubPage })),
+);
+const AdminStub = lazy(() =>
+  import('@/features/admin/StubPage').then((m) => ({ default: m.StubPage })),
+);
+const ComponentsShowcasePage = lazy(() =>
+  import('@/features/dev/ComponentsShowcasePage').then((m) => ({
+    default: m.ComponentsShowcasePage,
+  })),
+);
+
+function withSuspense(node: JSX.Element) {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-cream p-8">
+          <div className="zadna-skeleton h-10 w-64 rounded-btn" />
+        </div>
+      }
+    >
+      {node}
+    </Suspense>
+  );
+}
+
+export const router = createBrowserRouter([
+  { path: '/', element: <P0FoundationPage /> },
+  { path: '/storefront/*', element: withSuspense(<StorefrontStub />) },
+  { path: '/login', element: withSuspense(<LoginPage />) },
+  { path: '/register', element: withSuspense(<RegisterPage />) },
+  {
+    path: '/supplier/*',
+    element: <RoleGuard allowedRoles={['SUPPLIER']}>{withSuspense(<SupplierStub />)}</RoleGuard>,
+  },
+  {
+    path: '/warehouse/*',
+    element: <RoleGuard allowedRoles={['LOCAL_MGR']}>{withSuspense(<WarehouseStub />)}</RoleGuard>,
+  },
+  {
+    path: '/rdc/*',
+    element: <RoleGuard allowedRoles={['REGIONAL_MGR']}>{withSuspense(<RdcStub />)}</RoleGuard>,
+  },
+  {
+    path: '/delivery/*',
+    element: (
+      <RoleGuard allowedRoles={['DELIVERY_AGENT']}>{withSuspense(<DeliveryStub />)}</RoleGuard>
+    ),
+  },
+  {
+    path: '/admin/*',
+    element: <RoleGuard allowedRoles={['ADMIN']}>{withSuspense(<AdminStub />)}</RoleGuard>,
+  },
+  { path: '/dev/components', element: withSuspense(<ComponentsShowcasePage />) },
+]);
+
+registerUnauthorizedHandler(() => {
+  if (window.location.pathname !== '/login') {
+    void router.navigate('/login', { replace: true });
+  }
+});
