@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none" stroke="#252A24" stroke-width="1.2">
+  <defs>
+    <pattern id="zellij-tile" width="60" height="60" patternUnits="userSpaceOnUse">
+      <path d="M30 4L38 22L56 30L38 38L30 56L22 38L4 30L22 22Z" />
+      <path d="M12 12L30 18L48 12L42 30L48 48L30 42L12 48L18 30Z" />
+      <circle cx="30" cy="30" r="5" />
+      <path d="M0 0L12 12M60 0L48 12M0 60L12 48M60 60L48 48" />
+    </pattern>
+  </defs>
+  <rect width="120" height="120" fill="url(#zellij-tile)" />
+</svg>

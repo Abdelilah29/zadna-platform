@@ -1,0 +1,17 @@
+{
+  "name": "ZADNA | زادنا",
+  "short_name": "ZADNA",
+  "description": "Marketplace algérienne de produits locaux et logistique multi-entrepôts",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F7F4E9",
+  "theme_color": "#354F32",
+  "icons": [
+    {
+      "src": "/icons/zadna-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+node_modules
+dist
+dev-dist
+coverage
+docs/
+package-lock.json
+public/mockServiceWorker.js

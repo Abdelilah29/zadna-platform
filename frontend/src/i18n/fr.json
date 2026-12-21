@@ -1,0 +1,131 @@
+{
+  "common": {
+    "brand": "ZADNA | زادنا",
+    "slogan": "بلادنا غنية بخيراتها، وزادنا يجمعها ليك",
+    "languageToggle": "FR | AR",
+    "switchToAr": "العربية",
+    "switchToFr": "FR",
+    "currency": "DA",
+    "phaseLabel": "Phase P0 — Socle technique & design system",
+    "loading": "Chargement...",
+    "error": "Une erreur est survenue",
+    "retry": "Réessayer",
+    "back": "Retour",
+    "status": {
+      "PENDING": "En attente",
+      "REQUESTED": "Demandée",
+      "CONFIRMED": "Confirmée",
+      "APPROVED": "Approuvée",
+      "PREPARING": "En préparation",
+      "READY": "Prête",
+      "OUT_FOR_DELIVERY": "En livraison",
+      "IN_TRANSIT": "En transit",
+      "DELIVERED": "Livrée",
+      "RECEIVED": "Reçue",
+      "AVAILABLE": "Disponible",
+      "LOW_STOCK": "Stock faible",
+      "COMING_SOON": "Bientôt dispo",
+      "REJECTED": "Refusée",
+      "CANCELLED": "Annulée",
+      "OUT_OF_STOCK": "Rupture",
+      "UNAVAILABLE": "Indisponible"
+    }
+  },
+  "auth": {
+    "loginTitle": "Connexion",
+    "loginSubtitle": "Accédez à votre espace ZADNA selon votre rôle",
+    "registerTitle": "Créer un compte",
+    "registerSubtitle": "Inscription réservée aux clients et producteurs",
+    "email": "Adresse e-mail",
+    "password": "Mot de passe",
+    "fullName": "Nom complet",
+    "phone": "Téléphone",
+    "role": "Type de compte",
+    "roleCustomer": "Client",
+    "roleSupplier": "Producteur / Coopérative",
+    "submitLogin": "Se connecter",
+    "submitRegister": "Créer mon compte",
+    "noAccount": "Pas encore de compte ?",
+    "hasAccount": "Déjà inscrit ?",
+    "farmNameFr": "Nom de la ferme / coopérative (FR)",
+    "farmNameAr": "Nom de la ferme / coopérative (AR)",
+    "wilaya": "Wilaya",
+    "address": "Adresse",
+    "descriptionFr": "Description (FR)",
+    "descriptionAr": "Description (AR)",
+    "logoUrl": "URL du logo (optionnel)",
+    "demoAccounts": "Comptes démo (mot de passe : zadna2026)",
+    "resetDemo": "Réinitialiser les données démo",
+    "demoResetDone": "Données démo réinitialisées.",
+    "logout": "Déconnexion",
+    "forbiddenTitle": "Accès non autorisé",
+    "forbiddenBody": "Votre rôle actuel ({{role}}) ne permet pas d'accéder à cette interface.",
+    "goToMySpace": "Aller vers mon espace",
+    "serverWaking": "Le serveur démarre (mode veille gratuite), veuillez patienter quelques secondes…"
+  },
+  "storefront": {
+    "title": "Boutique client",
+    "subtitle": "Produits locaux algériens par wilaya"
+  },
+  "supplier": {
+    "title": "Portail fournisseur",
+    "subtitle": "Produits, sous-commandes et approvisionnements RDC"
+  },
+  "warehouse": {
+    "title": "Entrepôt local",
+    "subtitle": "Préparation des commandes et stock de wilaya"
+  },
+  "rdc": {
+    "title": "Centre de distribution régional (RDC)",
+    "subtitle": "Réceptions QA et transferts inter-entrepôts"
+  },
+  "delivery": {
+    "title": "Application livreur",
+    "subtitle": "Livraisons assignées et confirmation par code à 6 caractères",
+    "readyForPickup": "Prêt à récupérer"
+  },
+  "admin": {
+    "title": "Console d'administration",
+    "subtitle": "Utilisateurs, catalogue, entrepôts et import saisonnier"
+  },
+  "errors": {
+    "BAD_REQUEST": "Requête invalide.",
+    "NOT_AUTHENTICATED": "Veuillez vous connecter pour continuer.",
+    "TOKEN_EXPIRED": "Votre session a expiré. Veuillez vous reconnecter.",
+    "INVALID_CREDENTIALS": "E-mail ou mot de passe incorrect, ou compte inactif.",
+    "FORBIDDEN": "Action non autorisée pour votre rôle.",
+    "NOT_FOUND": "Élément introuvable.",
+    "WILAYA_NOT_SERVED": "Cette wilaya n'est pas encore desservie.",
+    "INSUFFICIENT_STOCK": "Stock insuffisant pour un ou plusieurs produits.",
+    "ILLEGAL_TRANSITION": "Changement de statut non autorisé.",
+    "CART_EMPTY": "Votre panier est vide.",
+    "CART_WILAYA_MISMATCH": "Votre panier contient déjà des produits d'une autre wilaya.",
+    "DUPLICATE": "Cette valeur est déjà utilisée (e-mail, téléphone ou SKU).",
+    "STATE_CONFLICT": "Opération impossible dans l'état actuel.",
+    "VALIDATION_ERROR": "Veuillez vérifier les champs saisis.",
+    "INVALID_QUANTITY": "Quantité invalide pour ce produit.",
+    "INVALID_DELIVERY_CODE": "Code de livraison incorrect (6 caractères).",
+    "RATE_LIMITED": "Trop de tentatives. Réessayez dans {{seconds}} s.",
+    "INTERNAL_ERROR": "Erreur interne du serveur.",
+    "NETWORK_ERROR": "Impossible de joindre le serveur.",
+    "requestIdLabel": "Réf. requête"
+  },
+  "p0": {
+    "heading": "Fondations ZADNA prêtes",
+    "description": "Palette stricte à 9 tokens, typographies locales (Sora, Inter, IBM Plex Sans Arabic), direction FR/AR dynamique, isolation LTR et configuration des feature flags.",
+    "tokensTitle": "Palette stricte (9 tokens)",
+    "typographyTitle": "Typographie & formats",
+    "samplePriceLabel": "Prix exemple (sans calcul flottant)",
+    "sampleOrderLabel": "Commande & code de livraison (6 caractères)",
+    "sampleDateLabel": "Date affichée (Africa/Algiers)",
+    "shadowsTitle": "Niveaux d'ombre",
+    "featuresTitle": "Blocs fonctionnels (VITE_FEATURES)",
+    "routesTitle": "6 zones lazy-loaded (stubs P0)",
+    "heritageTitle": "Motifs patrimoine (opacité 4–8 %)",
+    "enabled": "Activé",
+    "disabled": "Désactivé",
+    "mocksActive": "Mocks MSW activés",
+    "mocksOff": "API réelle",
+    "ltrNote": "Les chiffres, codes, SKU, téléphones et plaques restent isolés en LTR même en mode arabe."
+  }
+}

@@ -1,0 +1,76 @@
+/* ZADNA | زادنا — Strict design tokens (9 colors, shadows, radii, density per area) */
+
+:root {
+  /* Core palette (no other colors permitted) */
+  --color-olive: #354f32;
+  --color-green: #6b8e45;
+  --color-cream: #f7f4e9;
+  --color-white: #ffffff;
+  --color-earth: #a4774e;
+  --color-terracotta: #c85a32;
+  --color-amber: #d9a21b;
+  --color-blueslate: #4a6a82;
+  --color-charcoal: #252a24;
+
+  /* Derived opacity borders & focus */
+  --border-subtle: rgba(53, 79, 50, 0.1);
+  --border-hover: rgba(53, 79, 50, 0.25);
+  --focus-ring: #354f32;
+
+  /* Shadows */
+  --shadow-rest: 0 2px 8px rgba(37, 42, 36, 0.06);
+  --shadow-hover: 0 10px 24px rgba(37, 42, 36, 0.12);
+  --shadow-pressed: 0 1px 3px rgba(37, 42, 36, 0.1);
+  --shadow-overlay: 0 16px 48px rgba(37, 42, 36, 0.18);
+  --shadow-sticky: 0 4px 16px rgba(37, 42, 36, 0.08);
+
+  /* Radii */
+  --radius-card: 16px;
+  --radius-card-compact: 12px;
+  --radius-btn: 12px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0, 0, 0.2, 1);
+  --dur-fast: 150ms;
+  --dur-base: 200ms;
+
+  /* Heritage watermark opacity bounds */
+  --heritage-opacity: 0.06;
+
+  /* Typography */
+  --font-display: 'Sora', 'IBM Plex Sans Arabic', sans-serif;
+  --font-body: 'Inter', 'IBM Plex Sans Arabic', sans-serif;
+  --font-arabic: 'IBM Plex Sans Arabic', 'Inter', sans-serif;
+
+  /* Density defaults (Storefront) */
+  --sidebar-width: 248px;
+  --sidebar-collapsed: 72px;
+  --topbar-height: 64px;
+  --table-row-height: 48px;
+  --table-header-height: 40px;
+}
+
+/* Per-area density overrides (matched to docs/specs & ui-figma/) */
+[data-area='supplier'] {
+  --sidebar-width: 264px;
+  --table-row-height: 56px;
+  --table-header-height: 44px;
+}
+
+[data-area='warehouse'],
+[data-area='rdc'] {
+  --sidebar-width: 248px;
+  --table-row-height: 48px;
+  --table-header-height: 40px;
+}
+
+[data-area='admin'] {
+  --sidebar-width: 256px;
+  --table-row-height: 48px;
+  --table-header-height: 40px;
+}
+
+[data-area='delivery'] {
+  --tap-target-min: 48px;
+  --cta-height: 56px;
+}

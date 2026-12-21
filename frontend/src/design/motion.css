@@ -1,0 +1,108 @@
+/* ZADNA | زادنا — Motion utilities (150–200ms ease-out + reduced-motion fallback) */
+
+@keyframes zadna-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+@keyframes zadna-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20%,
+  60% {
+    transform: translateX(-6px);
+  }
+  40%,
+  80% {
+    transform: translateX(6px);
+  }
+}
+
+@keyframes zadna-pulse-soft {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.65;
+  }
+}
+
+.zadna-skeleton {
+  background: linear-gradient(
+    90deg,
+    rgba(247, 244, 233, 0.85) 25%,
+    rgba(255, 255, 255, 0.95) 50%,
+    rgba(247, 244, 233, 0.85) 75%
+  );
+  background-size: 200% 100%;
+  animation: zadna-shimmer 1.4s ease-in-out infinite;
+}
+
+.zadna-shake {
+  animation: zadna-shake 0.35s var(--ease-out);
+}
+
+.zadna-pulse-soft {
+  animation: zadna-pulse-soft 1.8s ease-in-out infinite;
+}
+
+.zadna-card-interactive {
+  transition:
+    transform var(--dur-base) var(--ease-out),
+    box-shadow var(--dur-base) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+
+.zadna-card-interactive:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-hover);
+  border-color: var(--border-hover);
+}
+
+.zadna-btn-motion {
+  transition:
+    transform var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.zadna-btn-motion:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.heritage-layer {
+  opacity: var(--heritage-opacity);
+  pointer-events: none;
+  user-select: none;
+}
+
+[dir='rtl'] .heritage-mirror {
+  transform: scaleX(-1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .zadna-card-interactive:hover {
+    transform: none;
+  }
+
+  .zadna-btn-motion:active:not(:disabled) {
+    transform: none;
+  }
+}

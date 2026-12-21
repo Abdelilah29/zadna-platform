@@ -1,0 +1,131 @@
+{
+  "common": {
+    "brand": "ZADNA | زادنا",
+    "slogan": "بلادنا غنية بخيراتها، وزادنا يجمعها ليك",
+    "languageToggle": "FR | AR",
+    "switchToAr": "العربية",
+    "switchToFr": "FR",
+    "currency": "د.ج",
+    "phaseLabel": "المرحلة P0 — الأساس التقني ونظام التصميم",
+    "loading": "جاري التحميل...",
+    "error": "حدث خطأ غير متوقع",
+    "retry": "إعادة المحاولة",
+    "back": "رجوع",
+    "status": {
+      "PENDING": "قيد الانتظار",
+      "REQUESTED": "مطلوب",
+      "CONFIRMED": "مؤكد",
+      "APPROVED": "موافق عليه",
+      "PREPARING": "قيد التحضير",
+      "READY": "جاهز",
+      "OUT_FOR_DELIVERY": "في التوصيل",
+      "IN_TRANSIT": "في الطريق",
+      "DELIVERED": "تم التسليم",
+      "RECEIVED": "تم الاستلام",
+      "AVAILABLE": "متوفر",
+      "LOW_STOCK": "مخزون منخفض",
+      "COMING_SOON": "يتوفر قريبا",
+      "REJECTED": "مرفوض",
+      "CANCELLED": "ملغى",
+      "OUT_OF_STOCK": "نفاد المخزون",
+      "UNAVAILABLE": "غير متوفر"
+    }
+  },
+  "auth": {
+    "loginTitle": "تسجيل الدخول",
+    "loginSubtitle": "ادخل إلى مساحتك في زادنا حسب دورك",
+    "registerTitle": "إنشاء حساب",
+    "registerSubtitle": "التسجيل متاح للزبائن والمنتجين فقط",
+    "email": "البريد الإلكتروني",
+    "password": "كلمة المرور",
+    "fullName": "الاسم الكامل",
+    "phone": "رقم الهاتف",
+    "role": "نوع الحساب",
+    "roleCustomer": "زبون",
+    "roleSupplier": "منتج / تعاونية",
+    "submitLogin": "دخول",
+    "submitRegister": "إنشاء الحساب",
+    "noAccount": "ليس لديك حساب بعد؟",
+    "hasAccount": "لديك حساب بالفعل؟",
+    "farmNameFr": "اسم المزرعة / التعاونية (فرنسية)",
+    "farmNameAr": "اسم المزرعة / التعاونية (عربية)",
+    "wilaya": "الولاية",
+    "address": "العنوان",
+    "descriptionFr": "الوصف (فرنسية)",
+    "descriptionAr": "الوصف (عربية)",
+    "logoUrl": "رابط الشعار (اختياري)",
+    "demoAccounts": "حسابات تجريبية (كلمة المرور: zadna2026)",
+    "resetDemo": "إعادة ضبط البيانات التجريبية",
+    "demoResetDone": "تمت إعادة ضبط البيانات التجريبية.",
+    "logout": "تسجيل الخروج",
+    "forbiddenTitle": "غير مسموح بالوصول",
+    "forbiddenBody": "دورك الحالي ({{role}}) لا يسمح بالوصول إلى هذه الواجهة.",
+    "goToMySpace": "الانتقال إلى مساحتي",
+    "serverWaking": "الخادم بصدد التشغيل، يرجى الانتظار بضع ثوانٍ…"
+  },
+  "storefront": {
+    "title": "متجر الزبائن",
+    "subtitle": "منتجات جزائرية محلية حسب الولاية"
+  },
+  "supplier": {
+    "title": "بوابة المورد",
+    "subtitle": "المنتجات، الطلبات الفرعية والتوريد نحو المراكز الجهوية"
+  },
+  "warehouse": {
+    "title": "المستودع المحلي",
+    "subtitle": "تحضير الطلبات ومخزون الولاية"
+  },
+  "rdc": {
+    "title": "مركز التوزيع الجهوي (RDC)",
+    "subtitle": "فحص الجودة والتحويلات بين المستودعات"
+  },
+  "delivery": {
+    "title": "تطبيق الموصل",
+    "subtitle": "التوصيلات المسندة والتأكيد برمز من 6 أحرف",
+    "readyForPickup": "جاهز للاستلام"
+  },
+  "admin": {
+    "title": "لوحة الإدارة",
+    "subtitle": "المستخدمون، الكتالوج، المستودعات والاستيراد الموسمي"
+  },
+  "errors": {
+    "BAD_REQUEST": "طلب غير صالح.",
+    "NOT_AUTHENTICATED": "يرجى تسجيل الدخول للمتابعة.",
+    "TOKEN_EXPIRED": "انتهت صلاحية الجلسة. يرجى تسجيل الدخول مجدداً.",
+    "INVALID_CREDENTIALS": "البريد الإلكتروني أو كلمة المرور غير صحيحة، أو الحساب معطل.",
+    "FORBIDDEN": "هذا الإجراء غير مسموح به لدورك.",
+    "NOT_FOUND": "العنصر غير موجود.",
+    "WILAYA_NOT_SERVED": "هذه الولاية غير مخدومة حالياً.",
+    "INSUFFICIENT_STOCK": "المخزون غير كافٍ لمنتج أو أكثر.",
+    "ILLEGAL_TRANSITION": "تغيير الحالة غير مسموح به.",
+    "CART_EMPTY": "سلة التسوق فارغة.",
+    "CART_WILAYA_MISMATCH": "سلتك تحتوي على منتجات من ولاية أخرى.",
+    "DUPLICATE": "هذه القيمة مستخدمة مسبقاً (البريد، الهاتف أو SKU).",
+    "STATE_CONFLICT": "العملية غير ممكنة في الحالة الحالية.",
+    "VALIDATION_ERROR": "يرجى التحقق من البيانات المدخلة.",
+    "INVALID_QUANTITY": "الكمية غير صالحة لهذا المنتج.",
+    "INVALID_DELIVERY_CODE": "رمز التسليم غير صحيح (6 أحرف).",
+    "RATE_LIMITED": "محاولات كثيرة جداً. أعد المحاولة بعد {{seconds}} ثانية.",
+    "INTERNAL_ERROR": "خطأ داخلي في الخادم.",
+    "NETWORK_ERROR": "تعذر الاتصال بالخادم.",
+    "requestIdLabel": "مرجع الطلب"
+  },
+  "p0": {
+    "heading": "أساسيات منصة زادنا جاهزة",
+    "description": "لوحة ألوان صارمة من 9 عناصر، خطوط محلية (Sora وInter وIBM Plex Sans Arabic)، دعم كامل للاتجاه من اليمين إلى اليسار مع عزل القيم اللاتينية والأرقام، وإعداد متغيرات البيئة.",
+    "tokensTitle": "لوحة الألوان الصارمة (9 ألوان)",
+    "typographyTitle": "الخطوط والتنسيقات",
+    "samplePriceLabel": "سعر نموذجي (بدون حساب عشري عائم)",
+    "sampleOrderLabel": "رقم الطلب ورمز التسليم (6 أحرف)",
+    "sampleDateLabel": "التاريخ المعروض (Africa/Algiers)",
+    "shadowsTitle": "مستويات الظلال",
+    "featuresTitle": "الوحدات المفعّلة (VITE_FEATURES)",
+    "routesTitle": "المناطق الست (تحميل كسول - P0)",
+    "heritageTitle": "زخارف التراث الجزائري (شفافية 4–8%)",
+    "enabled": "مفعّل",
+    "disabled": "معطّل",
+    "mocksActive": "محاكاة MSW مفعّلة",
+    "mocksOff": "واجهة API حقيقية",
+    "ltrNote": "تبقى الأرقام، الرموز، SKU، الهواتف ولوحات السيارات معزولة باتجاه LTR حتى في الواجهة العربية."
+  }
+}
