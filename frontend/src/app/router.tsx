@@ -4,8 +4,17 @@ import { P0FoundationPage } from '@/app/App';
 import { RoleGuard } from '@/app/RoleGuard';
 import { registerUnauthorizedHandler } from '@/api/http';
 
-const StorefrontStub = lazy(() =>
-  import('@/features/storefront/StubPage').then((m) => ({ default: m.StubPage })),
+const StorefrontLayout = lazy(() =>
+  import('@/features/storefront/StorefrontLayout').then((m) => ({ default: m.StorefrontLayout })),
+);
+const HomePage = lazy(() =>
+  import('@/features/storefront/HomePage').then((m) => ({ default: m.HomePage })),
+);
+const CatalogPage = lazy(() =>
+  import('@/features/storefront/CatalogPage').then((m) => ({ default: m.CatalogPage })),
+);
+const ProductDetailPage = lazy(() =>
+  import('@/features/storefront/ProductDetailPage').then((m) => ({ default: m.ProductDetailPage })),
 );
 const LoginPage = lazy(() =>
   import('@/features/auth/LoginPage').then((m) => ({ default: m.LoginPage })),
@@ -49,8 +58,16 @@ function withSuspense(node: JSX.Element) {
 }
 
 export const router = createBrowserRouter([
-  { path: '/', element: <P0FoundationPage /> },
-  { path: '/storefront/*', element: withSuspense(<StorefrontStub />) },
+  {
+    path: '/',
+    element: withSuspense(<StorefrontLayout />),
+    children: [
+      { index: true, element: withSuspense(<HomePage />) },
+      { path: 'produits', element: withSuspense(<CatalogPage />) },
+      { path: 'produit/:id', element: withSuspense(<ProductDetailPage />) },
+    ],
+  },
+  { path: '/dev/foundation', element: <P0FoundationPage /> },
   { path: '/login', element: withSuspense(<LoginPage />) },
   { path: '/register', element: withSuspense(<RegisterPage />) },
   {
