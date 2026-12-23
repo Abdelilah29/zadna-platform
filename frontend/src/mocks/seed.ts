@@ -687,7 +687,7 @@ export function createSeedDb(): MockDb {
     is_fresh: isFresh,
     antigaspi_stock_threshold: threshold,
     seasonal_produce_id: seasonalId,
-    image_url: null,
+    image_url: `/products/${sku.toLowerCase()}.jpg`,
     is_active: isActive,
     created_at: hoursAgo(200),
     updated_at: hoursAgo(24),

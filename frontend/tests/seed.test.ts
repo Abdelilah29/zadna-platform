@@ -24,4 +24,14 @@ describe('Mock seed and role routing', () => {
     expect(getHomePathForRole('DELIVERY_AGENT')).toBe('/delivery');
     expect(getHomePathForRole('ADMIN')).toBe('/admin');
   });
+
+  it('provides a local photo asset for every seeded product', () => {
+    const { products } = createSeedDb();
+
+    expect(
+      products.every(
+        (product) => product.image_url === `/products/${product.sku.toLowerCase()}.jpg`,
+      ),
+    ).toBe(true);
+  });
 });
