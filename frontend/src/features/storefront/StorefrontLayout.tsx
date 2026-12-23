@@ -182,7 +182,10 @@ export function StorefrontLayout() {
                 )}
                 <button
                   type="button"
-                  onClick={clearSession}
+                  onClick={() => {
+                    clearSession();
+                    navigate('/login', { replace: true });
+                  }}
                   title={t('auth.logout')}
                   className="flex h-9 w-9 items-center justify-center rounded-btn border border-olive/15 bg-white text-charcoal hover:border-olive/40"
                 >

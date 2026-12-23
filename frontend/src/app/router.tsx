@@ -1,8 +1,9 @@
 import { lazy, Suspense } from 'react';
-import { createBrowserRouter } from 'react-router-dom';
+import { createBrowserRouter, redirect } from 'react-router-dom';
 import { P0FoundationPage } from '@/app/App';
 import { RoleGuard } from '@/app/RoleGuard';
 import { registerUnauthorizedHandler } from '@/api/http';
+import { useAuthStore } from '@/features/auth/authStore';
 
 const StorefrontLayout = lazy(() =>
   import('@/features/storefront/StorefrontLayout').then((m) => ({ default: m.StorefrontLayout })),
@@ -76,7 +77,11 @@ export const router = createBrowserRouter([
     path: '/',
     element: withSuspense(<StorefrontLayout />),
     children: [
-      { index: true, element: withSuspense(<HomePage />) },
+      {
+        index: true,
+        loader: () => (useAuthStore.getState().user ? null : redirect('/login')),
+        element: withSuspense(<HomePage />),
+      },
       { path: 'produits', element: withSuspense(<CatalogPage />) },
       { path: 'produit/:id', element: withSuspense(<ProductDetailPage />) },
       { path: 'checkout', element: withSuspense(<CheckoutPage />) },

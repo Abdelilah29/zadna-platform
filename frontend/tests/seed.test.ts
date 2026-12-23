@@ -3,13 +3,17 @@ import { createSeedDb } from '@/mocks/seed';
 import { getHomePathForRole } from '@/features/auth/authStore';
 
 describe('Mock seed and role routing', () => {
-  it('seeds 58 wilayas, 4 RDCs, 24 products, and 8 demo accounts', () => {
+  it('seeds 58 wilayas, 4 RDCs, 24 products, and 9 demo accounts', () => {
     const db = createSeedDb();
     expect(db.wilayas).toHaveLength(58);
     expect(db.warehouses.filter((w) => w.type === 'REGIONAL_DC')).toHaveLength(4);
     expect(db.products.length).toBeGreaterThanOrEqual(24);
-    expect(db.users).toHaveLength(8);
+    expect(db.users).toHaveLength(9);
     expect(db.orders[0].sub_orders).toHaveLength(2);
+    expect(db.users.filter((user) => user.role === 'CUSTOMER').map((user) => user.email)).toEqual([
+      'customer@demo.dz',
+      'client.mobile@demo.dz',
+    ]);
   });
 
   it('maps each role to its dedicated route prefix', () => {

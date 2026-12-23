@@ -94,6 +94,7 @@ const SERVED_WILAYAS = new Set([6, 9, 16, 23, 25, 30, 31]);
 
 export const DEMO_IDS = {
   customer: '11111111-1111-4111-8111-111111111101',
+  customerMobile: '11111111-1111-4111-8111-111111111109',
   supplier1: '11111111-1111-4111-8111-111111111102',
   supplier2: '11111111-1111-4111-8111-111111111103',
   supplier3: '11111111-1111-4111-8111-111111111104',
@@ -427,6 +428,21 @@ export function createSeedDb(): MockDb {
       supplier_profile: null,
       created_at: hoursAgo(240),
       last_login_at: hoursAgo(2),
+    },
+    {
+      id: DEMO_IDS.customerMobile,
+      full_name: 'Nour Bensaid',
+      email: 'client.mobile@demo.dz',
+      phone: '0550123457',
+      password: 'zadna2026',
+      role: 'CUSTOMER',
+      preferred_lang: 'ar',
+      is_active: true,
+      is_available: null,
+      assigned_warehouse: null,
+      supplier_profile: null,
+      created_at: hoursAgo(48),
+      last_login_at: null,
     },
     {
       id: DEMO_IDS.supplier1,

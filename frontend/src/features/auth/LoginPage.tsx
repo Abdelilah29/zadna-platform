@@ -20,22 +20,24 @@ const loginSchema = z.object({
 
 type LoginFormValues = z.infer<typeof loginSchema>;
 
-const DEMO_ACCOUNTS = [
-  { label: 'Client', email: 'customer@demo.dz' },
-  { label: 'Fournisseur 1 (Vérifié)', email: 'supplier1@demo.dz' },
-  { label: 'Fournisseur 3 (Non vérifié)', email: 'supplier3@demo.dz' },
-  { label: 'Entrepôt Alger', email: 'local.alger@demo.dz' },
-  { label: 'RDC Nord', email: 'regional.north@demo.dz' },
-  { label: 'Livreur', email: 'agent@demo.dz' },
-  { label: 'Admin', email: 'admin@demo.dz' },
-] as const;
-
 export function LoginPage() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
   const setSession = useAuthStore((s) => s.setSession);
   const lang: SupportedLang = i18n.language.toLowerCase().startsWith('ar') ? 'ar' : 'fr';
+  const demoCustomers = [
+    { label: t('auth.demoCustomerMobile'), email: 'client.mobile@demo.dz' },
+    { label: t('auth.demoCustomerApp'), email: 'customer@demo.dz' },
+  ];
+  const demoRoleAccounts = [
+    { label: t('auth.demoSupplierVerified'), email: 'supplier1@demo.dz' },
+    { label: t('auth.demoSupplierUnverified'), email: 'supplier3@demo.dz' },
+    { label: t('auth.demoWarehouseAlger'), email: 'local.alger@demo.dz' },
+    { label: t('auth.demoRdcNorth'), email: 'regional.north@demo.dz' },
+    { label: t('auth.demoDeliveryAgent'), email: 'agent@demo.dz' },
+    { label: t('auth.demoAdmin'), email: 'admin@demo.dz' },
+  ];
 
   const [serverError, setServerError] = useState<{
     message: string;
@@ -219,13 +221,26 @@ export function LoginPage() {
             {resetNotice && (
               <p className="mt-2 text-xs font-medium text-green">{t('auth.demoResetDone')}</p>
             )}
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {DEMO_ACCOUNTS.map((acc) => (
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              {demoCustomers.map((acc) => (
                 <button
                   key={acc.email}
                   type="button"
                   onClick={() => handleQuickFill(acc.email)}
-                  className="rounded-btn border border-olive/15 bg-cream/70 px-2.5 py-1 text-xs font-medium text-charcoal transition hover:border-olive/40 hover:bg-cream"
+                  className="flex min-h-14 flex-col items-start justify-center rounded-btn border border-olive/20 bg-cream/70 px-3 py-2 text-start transition hover:border-olive/40 hover:bg-cream"
+                >
+                  <span className="text-xs font-semibold text-charcoal">{acc.label}</span>
+                  <Ltr className="mt-0.5 text-[11px] text-charcoal/65">{acc.email}</Ltr>
+                </button>
+              ))}
+            </div>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {demoRoleAccounts.map((acc) => (
+                <button
+                  key={acc.email}
+                  type="button"
+                  onClick={() => handleQuickFill(acc.email)}
+                  className="rounded-btn border border-olive/15 bg-white px-2.5 py-1 text-xs font-medium text-charcoal transition hover:border-olive/40 hover:bg-cream"
                 >
                   {acc.label}
                 </button>
