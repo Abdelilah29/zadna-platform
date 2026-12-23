@@ -2,11 +2,16 @@ import { isModuleMocked } from '@/lib/env';
 import { authHandlers } from '@/mocks/handlers/auth';
 import { catalogHandlers } from '@/mocks/handlers/catalog';
 import { referenceHandlers } from '@/mocks/handlers/reference';
+import { addressHandlers, cartHandlers } from '@/mocks/handlers/cart';
+import { orderHandlers } from '@/mocks/handlers/orders';
 
 export function buildMockHandlers() {
   return [
     ...(isModuleMocked('auth') ? authHandlers : []),
     ...(isModuleMocked('reference') ? referenceHandlers : []),
     ...(isModuleMocked('catalog') ? catalogHandlers : []),
+    ...(isModuleMocked('cart') ? cartHandlers : []),
+    ...(isModuleMocked('orders') ? orderHandlers : []),
+    ...(isModuleMocked('addresses') ? addressHandlers : []),
   ];
 }

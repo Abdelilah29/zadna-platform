@@ -16,6 +16,20 @@ const CatalogPage = lazy(() =>
 const ProductDetailPage = lazy(() =>
   import('@/features/storefront/ProductDetailPage').then((m) => ({ default: m.ProductDetailPage })),
 );
+const CheckoutPage = lazy(() =>
+  import('@/features/storefront/CheckoutPage').then((m) => ({ default: m.CheckoutPage })),
+);
+const OrderConfirmationPage = lazy(() =>
+  import('@/features/storefront/OrderConfirmationPage').then((m) => ({
+    default: m.OrderConfirmationPage,
+  })),
+);
+const OrdersPage = lazy(() =>
+  import('@/features/storefront/OrdersPage').then((m) => ({ default: m.OrdersPage })),
+);
+const OrderDetailPage = lazy(() =>
+  import('@/features/storefront/OrderDetailPage').then((m) => ({ default: m.OrderDetailPage })),
+);
 const LoginPage = lazy(() =>
   import('@/features/auth/LoginPage').then((m) => ({ default: m.LoginPage })),
 );
@@ -65,6 +79,13 @@ export const router = createBrowserRouter([
       { index: true, element: withSuspense(<HomePage />) },
       { path: 'produits', element: withSuspense(<CatalogPage />) },
       { path: 'produit/:id', element: withSuspense(<ProductDetailPage />) },
+      { path: 'checkout', element: withSuspense(<CheckoutPage />) },
+      {
+        path: 'commande/:orderId/confirmation',
+        element: withSuspense(<OrderConfirmationPage />),
+      },
+      { path: 'commandes', element: withSuspense(<OrdersPage />) },
+      { path: 'commandes/:orderId', element: withSuspense(<OrderDetailPage />) },
     ],
   },
   { path: '/dev/foundation', element: <P0FoundationPage /> },

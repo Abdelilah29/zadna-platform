@@ -1,20 +1,25 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import Decimal from 'decimal.js';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Leaf, ShoppingBasket, Sprout } from 'lucide-react';
+import { clearCart, getCart, putCartItem } from '@/api/cart';
+import type { Cart } from '@/api/types';
 import { getProductAlternatives, getProductDetail } from '@/api/catalog';
 import { queryKeys } from '@/api/queryKeys';
-import { isApiClientError, translateApiError } from '@/api/errors';
+import { ApiClientError, isApiClientError, translateApiError } from '@/api/errors';
 import { AntiGaspiBadge, OriginBadge, UnitChip } from '@/components/ui/Badges';
 import { Button } from '@/components/ui/Button';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { Ltr } from '@/components/ui/Ltr';
+import { Modal } from '@/components/ui/Modal';
 import { QuantityStepper } from '@/components/ui/QuantityStepper';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { StatusPill } from '@/components/ui/StatusPill';
 import { useToastStore } from '@/components/ui/toastStore';
 import { useAuthStore } from '@/features/auth/authStore';
+import { useCartUiStore } from '@/features/storefront/cartUiStore';
 import { ProductCard } from '@/features/storefront/ProductCard';
 import { useWilayaStore } from '@/features/storefront/wilayaStore';
 import { hasFeature } from '@/lib/env';
@@ -26,11 +31,14 @@ export function ProductDetailPage() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
+  const queryClient = useQueryClient();
   const lang: SupportedLang = i18n.language.toLowerCase().startsWith('ar') ? 'ar' : 'fr';
 
   const wilayaCode = useWilayaStore((s) => s.wilayaCode);
   const user = useAuthStore((s) => s.user);
   const pushToast = useToastStore((s) => s.push);
+  const setCartOpen = useCartUiStore((s) => s.setOpen);
+  const [confirmClearCart, setConfirmClearCart] = useState(false);
 
   const productQuery = useQuery({
     queryKey: queryKeys.product(id ?? '', wilayaCode),
@@ -53,12 +61,60 @@ export function ProductDetailPage() {
     enabled: Boolean(id && product?.availability === 'UNAVAILABLE' && hasFeature('s13a')),
   });
 
+  const addToCartMutation = useMutation({
+    mutationFn: async ({ clearExisting }: { clearExisting: boolean }) => {
+      if (!product) throw new Error('Product is not available');
+      let cart = await queryClient.fetchQuery({
+        queryKey: queryKeys.cart,
+        queryFn: getCart,
+      });
+      if (clearExisting && cart.items.length > 0) {
+        await clearCart();
+        cart = await queryClient.fetchQuery({
+          queryKey: queryKeys.cart,
+          queryFn: getCart,
+          staleTime: 0,
+        });
+      }
+      const existing = cart.items.find((item) => item.product.id === product.id);
+      const requestedQuantity = existing
+        ? new Decimal(existing.quantity).plus(quantity).toString()
+        : quantity;
+      return putCartItem({
+        product_id: product.id,
+        quantity: requestedQuantity,
+        wilaya_code: wilayaCode,
+      });
+    },
+    onSuccess: async (cart: Cart) => {
+      setConfirmClearCart(false);
+      queryClient.setQueryData(queryKeys.cart, cart);
+      setCartOpen(true);
+      pushToast({ tone: 'success', title: t('storefront.addedToCart') });
+    },
+    onError: (error) => {
+      if (error instanceof ApiClientError && error.code === 'CART_WILAYA_MISMATCH') {
+        setConfirmClearCart(true);
+        return;
+      }
+      pushToast({
+        tone: 'error',
+        title: translateApiError(error),
+        requestId: error instanceof ApiClientError ? error.requestId : null,
+      });
+    },
+  });
+
   const handleAddToCart = () => {
     if (!user) {
       navigate('/login', { state: { from: location } });
       return;
     }
-    pushToast({ tone: 'info', title: t('storefront.cartComingP4') });
+    if (user.role !== 'CUSTOMER') {
+      pushToast({ tone: 'error', title: t('errors.FORBIDDEN') });
+      return;
+    }
+    addToCartMutation.mutate({ clearExisting: false });
   };
 
   if (productQuery.isLoading) {
@@ -202,6 +258,7 @@ export function ProductDetailPage() {
                   variant="primary"
                   size="lg"
                   onClick={handleAddToCart}
+                  loading={addToCartMutation.isPending}
                   className="flex-1"
                   icon={<ShoppingBasket className="h-4 w-4" strokeWidth={1.75} />}
                 >
@@ -220,6 +277,45 @@ export function ProductDetailPage() {
           </div>
         </div>
       </div>
+
+      {addToCartMutation.error &&
+        !(
+          addToCartMutation.error instanceof ApiClientError &&
+          addToCartMutation.error.code === 'CART_WILAYA_MISMATCH'
+        ) && (
+          <ErrorBanner
+            message={translateApiError(addToCartMutation.error)}
+            requestId={
+              addToCartMutation.error instanceof ApiClientError
+                ? addToCartMutation.error.requestId
+                : null
+            }
+          />
+        )}
+
+      <Modal
+        open={confirmClearCart}
+        onClose={() => setConfirmClearCart(false)}
+        title={t('storefront.replaceCartTitle')}
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setConfirmClearCart(false)}>
+              {t('common.back')}
+            </Button>
+            <Button
+              variant="destructive"
+              loading={addToCartMutation.isPending}
+              onClick={() => addToCartMutation.mutate({ clearExisting: true })}
+            >
+              {t('storefront.replaceCartConfirm')}
+            </Button>
+          </div>
+        }
+      >
+        <p className="text-sm leading-relaxed text-charcoal/80">
+          {t('storefront.replaceCartBody')}
+        </p>
+      </Modal>
 
       {/* Alternatives (s13a) when UNAVAILABLE */}
       {product.availability === 'UNAVAILABLE' &&

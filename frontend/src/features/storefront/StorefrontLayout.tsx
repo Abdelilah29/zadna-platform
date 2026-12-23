@@ -21,7 +21,9 @@ import { HeritageBackground } from '@/components/ui/HeritageBackground';
 import { Ltr } from '@/components/ui/Ltr';
 import { useToastStore } from '@/components/ui/toastStore';
 import { useAuthStore, getHomePathForRole } from '@/features/auth/authStore';
+import { CartDrawer } from '@/features/storefront/CartDrawer';
 import { WilayaPickerModal } from '@/features/storefront/WilayaPickerModal';
+import { useCartUiStore } from '@/features/storefront/cartUiStore';
 import { useWilayaStore } from '@/features/storefront/wilayaStore';
 import { cn } from '@/lib/cn';
 import type { SupportedLang } from '@/lib/format';
@@ -36,6 +38,7 @@ export function StorefrontLayout() {
   const user = useAuthStore((s) => s.user);
   const clearSession = useAuthStore((s) => s.clearSession);
   const pushToast = useToastStore((s) => s.push);
+  const setCartOpen = useCartUiStore((s) => s.setOpen);
 
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -58,6 +61,18 @@ export function StorefrontLayout() {
 
   const toggleLanguage = () => {
     void i18n.changeLanguage(lang === 'fr' ? 'ar' : 'fr');
+  };
+
+  const openCart = () => {
+    if (!user) {
+      navigate('/login', { state: { from: { pathname: '/' } } });
+      return;
+    }
+    if (user.role !== 'CUSTOMER') {
+      pushToast({ tone: 'error', title: t('errors.FORBIDDEN') });
+      return;
+    }
+    setCartOpen(true);
   };
 
   return (
@@ -130,6 +145,19 @@ export function StorefrontLayout() {
               >
                 {t('storefront.navCatalog')}
               </NavLink>
+              {user?.role === 'CUSTOMER' && (
+                <NavLink
+                  to="/commandes"
+                  className={({ isActive }) =>
+                    cn(
+                      'rounded-btn px-3 py-1.5 text-sm font-medium transition',
+                      isActive ? 'bg-olive/10 text-olive' : 'text-charcoal/75 hover:text-olive',
+                    )
+                  }
+                >
+                  {t('storefront.navOrders')}
+                </NavLink>
+              )}
             </nav>
 
             <button
@@ -173,8 +201,8 @@ export function StorefrontLayout() {
 
             <button
               type="button"
-              onClick={() => pushToast({ tone: 'info', title: t('storefront.cartComingP4') })}
-              aria-label="Panier"
+              onClick={openCart}
+              aria-label={t('storefront.cartTitle')}
               className="zadna-btn-motion relative flex h-10 w-10 items-center justify-center rounded-btn bg-olive text-cream shadow-rest hover:bg-olive/90"
             >
               <ShoppingBasket className="h-5 w-5" strokeWidth={1.75} />
@@ -259,14 +287,29 @@ export function StorefrontLayout() {
           <span>{t('storefront.navCatalog')}</span>
         </NavLink>
 
-        <button
-          type="button"
-          onClick={() => pushToast({ tone: 'info', title: t('storefront.cartComingP4') })}
-          className="flex min-w-[56px] flex-col items-center gap-0.5 py-1 text-[11px] font-medium text-charcoal/65"
-        >
-          <Package className="h-5 w-5" strokeWidth={1.75} />
-          <span>{t('storefront.navOrders')}</span>
-        </button>
+        {user?.role === 'CUSTOMER' ? (
+          <NavLink
+            to="/commandes"
+            className={({ isActive }) =>
+              cn(
+                'flex min-w-[56px] flex-col items-center gap-0.5 py-1 text-[11px] font-medium',
+                isActive ? 'text-olive' : 'text-charcoal/65',
+              )
+            }
+          >
+            <Package className="h-5 w-5" strokeWidth={1.75} />
+            <span>{t('storefront.navOrders')}</span>
+          </NavLink>
+        ) : !user ? (
+          <Link
+            to="/login"
+            state={{ from: { pathname: '/commandes' } }}
+            className="flex min-w-[56px] flex-col items-center gap-0.5 py-1 text-[11px] font-medium text-charcoal/65"
+          >
+            <Package className="h-5 w-5" strokeWidth={1.75} />
+            <span>{t('storefront.navOrders')}</span>
+          </Link>
+        ) : null}
 
         <Link
           to={user ? getHomePathForRole(user.role) : '/login'}
@@ -278,6 +321,7 @@ export function StorefrontLayout() {
       </nav>
 
       <WilayaPickerModal />
+      <CartDrawer />
     </div>
   );
 }

@@ -223,6 +223,12 @@ export interface Cart {
   total_dzd: string;
 }
 
+export interface PutCartItemRequest {
+  product_id: string;
+  quantity: string;
+  wilaya_code: number;
+}
+
 export interface OrderItem {
   product_id: string;
   product_name_fr: string;
