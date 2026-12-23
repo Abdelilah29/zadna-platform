@@ -20,13 +20,49 @@ import { queryKeys } from '@/api/queryKeys';
 import { HeritageBackground } from '@/components/ui/HeritageBackground';
 import { Ltr } from '@/components/ui/Ltr';
 import { useToastStore } from '@/components/ui/toastStore';
-import { useAuthStore, getHomePathForRole } from '@/features/auth/authStore';
+import {
+  useAuthStore,
+  getCustomerNavigationMode,
+  getHomePathForRole,
+} from '@/features/auth/authStore';
 import { CartDrawer } from '@/features/storefront/CartDrawer';
 import { WilayaPickerModal } from '@/features/storefront/WilayaPickerModal';
 import { useCartUiStore } from '@/features/storefront/cartUiStore';
 import { useWilayaStore } from '@/features/storefront/wilayaStore';
 import { cn } from '@/lib/cn';
 import type { SupportedLang } from '@/lib/format';
+
+function StorefrontNavLinks({
+  compact = false,
+  showOrders,
+}: {
+  compact?: boolean;
+  showOrders: boolean;
+}) {
+  const { t } = useTranslation();
+  const linkClassName = ({ isActive }: { isActive: boolean }) =>
+    cn(
+      'rounded-btn font-medium transition',
+      compact ? 'px-3 py-1.5 text-xs' : 'px-3 py-1.5 text-sm',
+      isActive ? 'bg-olive/10 text-olive' : 'text-charcoal/75 hover:text-olive',
+    );
+
+  return (
+    <>
+      <NavLink to="/" end className={linkClassName}>
+        {t('storefront.navHome')}
+      </NavLink>
+      <NavLink to="/produits" className={linkClassName}>
+        {t('storefront.navCatalog')}
+      </NavLink>
+      {showOrders && (
+        <NavLink to="/commandes" className={linkClassName}>
+          {t('storefront.navOrders')}
+        </NavLink>
+      )}
+    </>
+  );
+}
 
 export function StorefrontLayout() {
   const { t, i18n } = useTranslation();
@@ -36,6 +72,9 @@ export function StorefrontLayout() {
   const wilayaCode = useWilayaStore((s) => s.wilayaCode);
   const setPickerOpen = useWilayaStore((s) => s.setPickerOpen);
   const user = useAuthStore((s) => s.user);
+  const customerNavigationMode = getCustomerNavigationMode(user);
+  const isMobileAppCustomer = customerNavigationMode === 'mobile-app';
+  const isWebCustomer = customerNavigationMode === 'web';
   const clearSession = useAuthStore((s) => s.clearSession);
   const pushToast = useToastStore((s) => s.push);
   const setCartOpen = useCartUiStore((s) => s.setOpen);
@@ -76,7 +115,14 @@ export function StorefrontLayout() {
   };
 
   return (
-    <div data-area="storefront" className="flex min-h-screen flex-col bg-cream pb-20 md:pb-0">
+    <div
+      data-area="storefront"
+      data-customer-navigation={customerNavigationMode ?? undefined}
+      className={cn(
+        'flex min-h-screen flex-col bg-cream',
+        isMobileAppCustomer ? 'pb-20' : 'pb-20 md:pb-0',
+      )}
+    >
       {/* Sticky Navbar (Mobile 390 & Desktop 1440) */}
       <header className="sticky top-0 z-30 border-b border-olive/10 bg-white/95 shadow-sticky backdrop-blur-sm">
         <div className="mx-auto flex h-16 max-w-page items-center justify-between gap-2 px-4 md:gap-4 md:px-6">
@@ -121,44 +167,14 @@ export function StorefrontLayout() {
           </form>
 
           <div className="flex items-center gap-2">
-            <nav className="hidden items-center gap-1 lg:flex">
-              <NavLink
-                to="/"
-                end
-                className={({ isActive }) =>
-                  cn(
-                    'rounded-btn px-3 py-1.5 text-sm font-medium transition',
-                    isActive ? 'bg-olive/10 text-olive' : 'text-charcoal/75 hover:text-olive',
-                  )
-                }
+            {!isMobileAppCustomer && (
+              <nav
+                aria-label={t('storefront.navWebsite')}
+                className="hidden items-center gap-1 lg:flex"
               >
-                {t('storefront.navHome')}
-              </NavLink>
-              <NavLink
-                to="/produits"
-                className={({ isActive }) =>
-                  cn(
-                    'rounded-btn px-3 py-1.5 text-sm font-medium transition',
-                    isActive ? 'bg-olive/10 text-olive' : 'text-charcoal/75 hover:text-olive',
-                  )
-                }
-              >
-                {t('storefront.navCatalog')}
-              </NavLink>
-              {user?.role === 'CUSTOMER' && (
-                <NavLink
-                  to="/commandes"
-                  className={({ isActive }) =>
-                    cn(
-                      'rounded-btn px-3 py-1.5 text-sm font-medium transition',
-                      isActive ? 'bg-olive/10 text-olive' : 'text-charcoal/75 hover:text-olive',
-                    )
-                  }
-                >
-                  {t('storefront.navOrders')}
-                </NavLink>
-              )}
-            </nav>
+                <StorefrontNavLinks showOrders={user?.role === 'CUSTOMER'} />
+              </nav>
+            )}
 
             <button
               type="button"
@@ -232,6 +248,17 @@ export function StorefrontLayout() {
             />
           </div>
         </form>
+
+        {isWebCustomer && (
+          <nav
+            aria-label={t('storefront.navWebsite')}
+            className="border-t border-olive/10 px-3 py-2 lg:hidden"
+          >
+            <div className="mx-auto flex max-w-page items-center justify-center gap-2">
+              <StorefrontNavLinks compact showOrders />
+            </div>
+          </nav>
+        )}
       </header>
 
       {/* Main Content */}
@@ -259,40 +286,17 @@ export function StorefrontLayout() {
       </footer>
 
       {/* Mobile Bottom Tab Bar (< 768px) */}
-      <nav
-        aria-label="Navigation mobile"
-        className="fixed inset-x-0 bottom-0 z-30 flex h-16 items-center justify-around border-t border-olive/10 bg-white/95 px-2 shadow-sticky backdrop-blur-sm md:hidden"
-      >
-        <NavLink
-          to="/"
-          end
-          className={({ isActive }) =>
-            cn(
-              'flex min-w-[56px] flex-col items-center gap-0.5 py-1 text-[11px] font-medium',
-              isActive ? 'text-olive' : 'text-charcoal/65',
-            )
-          }
+      {!isWebCustomer && (
+        <nav
+          aria-label={t('storefront.navMobile')}
+          className={cn(
+            'fixed inset-x-0 bottom-0 z-30 flex h-16 items-center justify-around border-t border-olive/10 bg-white/95 px-2 shadow-sticky backdrop-blur-sm',
+            !isMobileAppCustomer && 'md:hidden',
+          )}
         >
-          <Home className="h-5 w-5" strokeWidth={1.75} />
-          <span>{t('storefront.navHome')}</span>
-        </NavLink>
-
-        <NavLink
-          to="/produits"
-          className={({ isActive }) =>
-            cn(
-              'flex min-w-[56px] flex-col items-center gap-0.5 py-1 text-[11px] font-medium',
-              isActive ? 'text-olive' : 'text-charcoal/65',
-            )
-          }
-        >
-          <Grid2x2 className="h-5 w-5" strokeWidth={1.75} />
-          <span>{t('storefront.navCatalog')}</span>
-        </NavLink>
-
-        {user?.role === 'CUSTOMER' ? (
           <NavLink
-            to="/commandes"
+            to="/"
+            end
             className={({ isActive }) =>
               cn(
                 'flex min-w-[56px] flex-col items-center gap-0.5 py-1 text-[11px] font-medium',
@@ -300,28 +304,56 @@ export function StorefrontLayout() {
               )
             }
           >
-            <Package className="h-5 w-5" strokeWidth={1.75} />
-            <span>{t('storefront.navOrders')}</span>
+            <Home className="h-5 w-5" strokeWidth={1.75} />
+            <span>{t('storefront.navHome')}</span>
           </NavLink>
-        ) : !user ? (
+
+          <NavLink
+            to="/produits"
+            className={({ isActive }) =>
+              cn(
+                'flex min-w-[56px] flex-col items-center gap-0.5 py-1 text-[11px] font-medium',
+                isActive ? 'text-olive' : 'text-charcoal/65',
+              )
+            }
+          >
+            <Grid2x2 className="h-5 w-5" strokeWidth={1.75} />
+            <span>{t('storefront.navCatalog')}</span>
+          </NavLink>
+
+          {user?.role === 'CUSTOMER' ? (
+            <NavLink
+              to="/commandes"
+              className={({ isActive }) =>
+                cn(
+                  'flex min-w-[56px] flex-col items-center gap-0.5 py-1 text-[11px] font-medium',
+                  isActive ? 'text-olive' : 'text-charcoal/65',
+                )
+              }
+            >
+              <Package className="h-5 w-5" strokeWidth={1.75} />
+              <span>{t('storefront.navOrders')}</span>
+            </NavLink>
+          ) : !user ? (
+            <Link
+              to="/login"
+              state={{ from: { pathname: '/commandes' } }}
+              className="flex min-w-[56px] flex-col items-center gap-0.5 py-1 text-[11px] font-medium text-charcoal/65"
+            >
+              <Package className="h-5 w-5" strokeWidth={1.75} />
+              <span>{t('storefront.navOrders')}</span>
+            </Link>
+          ) : null}
+
           <Link
-            to="/login"
-            state={{ from: { pathname: '/commandes' } }}
+            to={user ? getHomePathForRole(user.role) : '/login'}
             className="flex min-w-[56px] flex-col items-center gap-0.5 py-1 text-[11px] font-medium text-charcoal/65"
           >
-            <Package className="h-5 w-5" strokeWidth={1.75} />
-            <span>{t('storefront.navOrders')}</span>
+            <UserIcon className="h-5 w-5" strokeWidth={1.75} />
+            <span>{t('storefront.navProfile')}</span>
           </Link>
-        ) : null}
-
-        <Link
-          to={user ? getHomePathForRole(user.role) : '/login'}
-          className="flex min-w-[56px] flex-col items-center gap-0.5 py-1 text-[11px] font-medium text-charcoal/65"
-        >
-          <UserIcon className="h-5 w-5" strokeWidth={1.75} />
-          <span>{t('storefront.navProfile')}</span>
-        </Link>
-      </nav>
+        </nav>
+      )}
 
       <WilayaPickerModal />
       <CartDrawer />

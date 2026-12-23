@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { AlertCircle, Globe, Loader2, LogIn, RotateCcw } from 'lucide-react';
 import { login } from '@/api/auth';
 import { isApiClientError, translateApiError } from '@/api/errors';
-import { getHomePathForRole, useAuthStore } from '@/features/auth/authStore';
+import { getHomePathForRole, MOBILE_APP_DEMO_EMAIL, useAuthStore } from '@/features/auth/authStore';
 import { Ltr } from '@/components/ui/Ltr';
 import { env } from '@/lib/env';
 import { resetDemoData } from '@/mocks/db';
@@ -27,7 +27,7 @@ export function LoginPage() {
   const setSession = useAuthStore((s) => s.setSession);
   const lang: SupportedLang = i18n.language.toLowerCase().startsWith('ar') ? 'ar' : 'fr';
   const demoCustomers = [
-    { label: t('auth.demoCustomerMobile'), email: 'client.mobile@demo.dz' },
+    { label: t('auth.demoCustomerMobile'), email: MOBILE_APP_DEMO_EMAIL },
     { label: t('auth.demoCustomerApp'), email: 'customer@demo.dz' },
   ];
   const demoRoleAccounts = [

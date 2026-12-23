@@ -10,6 +10,8 @@ interface AuthState {
   clearSession: () => void;
 }
 
+export const MOBILE_APP_DEMO_EMAIL = 'client.mobile@demo.dz';
+
 export const useAuthStore = create<AuthState>()(
   persist(
     (set) => ({
@@ -41,4 +43,13 @@ export function getHomePathForRole(role: UserRole): string {
     case 'ADMIN':
       return '/admin';
   }
+}
+
+export type CustomerNavigationMode = 'mobile-app' | 'web';
+
+export function getCustomerNavigationMode(
+  user: Pick<User, 'email' | 'role'> | null,
+): CustomerNavigationMode | null {
+  if (user?.role !== 'CUSTOMER') return null;
+  return user.email.trim().toLowerCase() === MOBILE_APP_DEMO_EMAIL ? 'mobile-app' : 'web';
 }
