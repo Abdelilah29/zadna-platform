@@ -3,6 +3,7 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   BadgeCheck,
+  Boxes,
   FileSpreadsheet,
   Globe,
   LogOut,
@@ -16,6 +17,7 @@ import {
 import { useAuthStore } from '@/features/auth/authStore';
 import { Ltr } from '@/components/ui/Ltr';
 import { cn } from '@/lib/cn';
+import { hasFeature } from '@/lib/env';
 import type { SupportedLang } from '@/lib/format';
 
 export function AdminLayout() {
@@ -58,6 +60,16 @@ export function AdminLayout() {
       label: t('admin.navSeasonalImport'),
       icon: <FileSpreadsheet className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
     },
+    ...(hasFeature('s13a')
+      ? [
+          {
+            to: '/admin/inventory',
+            end: false,
+            label: t('inventory.navGlobalInventory'),
+            icon: <Boxes className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
+          },
+        ]
+      : []),
   ];
 
   const handleToggleLang = () => {

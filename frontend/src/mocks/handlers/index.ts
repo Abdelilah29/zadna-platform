@@ -7,6 +7,7 @@ import { orderHandlers } from '@/mocks/handlers/orders';
 import { supplierHandlers } from '@/mocks/handlers/supplier';
 import { warehouseHandlers } from '@/mocks/handlers/warehouse';
 import { adminHandlers } from '@/mocks/handlers/admin';
+import { inventoryHandlers } from '@/mocks/handlers/inventory';
 
 export function buildMockHandlers() {
   return [
@@ -19,5 +20,6 @@ export function buildMockHandlers() {
     ...(isModuleMocked('suppliers') ? supplierHandlers : []),
     ...(isModuleMocked('warehouse') ? warehouseHandlers : []),
     ...(isModuleMocked('admin') ? adminHandlers : []),
+    ...(isModuleMocked('inventory') ? inventoryHandlers : []),
   ];
 }

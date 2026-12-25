@@ -72,6 +72,16 @@ const WarehouseOrdersPage = lazy(() =>
     default: m.WarehouseOrdersPage,
   })),
 );
+const WarehouseInventoryPage = lazy(() =>
+  import('@/features/warehouse/WarehouseInventoryPage').then((m) => ({
+    default: m.WarehouseInventoryPage,
+  })),
+);
+const WarehouseAlertsPage = lazy(() =>
+  import('@/features/warehouse/WarehouseAlertsPage').then((m) => ({
+    default: m.WarehouseAlertsPage,
+  })),
+);
 const RdcStub = lazy(() =>
   import('@/features/rdc/StubPage').then((m) => ({ default: m.StubPage })),
 );
@@ -96,6 +106,11 @@ const AdminWarehousesPage = lazy(() =>
 const AdminSeasonalImportPage = lazy(() =>
   import('@/features/admin/AdminSeasonalImportPage').then((m) => ({
     default: m.AdminSeasonalImportPage,
+  })),
+);
+const AdminInventoryPage = lazy(() =>
+  import('@/features/admin/AdminInventoryPage').then((m) => ({
+    default: m.AdminInventoryPage,
   })),
 );
 const ComponentsShowcasePage = lazy(() =>
@@ -159,6 +174,8 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: withSuspense(<WarehouseDashboardPage />) },
       { path: 'orders', element: withSuspense(<WarehouseOrdersPage />) },
+      { path: 'inventory', element: withSuspense(<WarehouseInventoryPage />) },
+      { path: 'alerts', element: withSuspense(<WarehouseAlertsPage />) },
     ],
   },
   {
@@ -180,6 +197,7 @@ export const router = createBrowserRouter([
       { path: 'catalog', element: withSuspense(<AdminCatalogPage />) },
       { path: 'warehouses', element: withSuspense(<AdminWarehousesPage />) },
       { path: 'seasonal-import', element: withSuspense(<AdminSeasonalImportPage />) },
+      { path: 'inventory', element: withSuspense(<AdminInventoryPage />) },
     ],
   },
   { path: '/dev/components', element: withSuspense(<ComponentsShowcasePage />) },

@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
+  Bell,
+  Boxes,
   ClipboardList,
   Globe,
   LayoutDashboard,
@@ -13,6 +15,7 @@ import {
 import { useAuthStore } from '@/features/auth/authStore';
 import { Ltr } from '@/components/ui/Ltr';
 import { cn } from '@/lib/cn';
+import { hasFeature } from '@/lib/env';
 import type { SupportedLang } from '@/lib/format';
 
 export function WarehouseLayout() {
@@ -38,6 +41,22 @@ export function WarehouseLayout() {
       label: t('warehouse.navOrders'),
       icon: <ClipboardList className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
     },
+    ...(hasFeature('s13a')
+      ? [
+          {
+            to: '/warehouse/inventory',
+            end: false,
+            label: t('inventory.navInventory'),
+            icon: <Boxes className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
+          },
+          {
+            to: '/warehouse/alerts',
+            end: false,
+            label: t('inventory.navAlerts'),
+            icon: <Bell className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
+          },
+        ]
+      : []),
   ];
 
   const handleToggleLang = () => {
