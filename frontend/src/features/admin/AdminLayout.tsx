@@ -3,12 +3,15 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   BadgeCheck,
+  BarChart3,
+  Bell,
   Boxes,
   FileSpreadsheet,
   Globe,
   LogOut,
   Menu,
   Package,
+  Settings,
   ShieldCheck,
   Users,
   Warehouse,
@@ -16,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useAuthStore } from '@/features/auth/authStore';
 import { Ltr } from '@/components/ui/Ltr';
+import { HeritageBackground } from '@/components/ui/HeritageBackground';
 import { cn } from '@/lib/cn';
 import { hasFeature } from '@/lib/env';
 import type { SupportedLang } from '@/lib/format';
@@ -67,6 +71,28 @@ export function AdminLayout() {
             end: false,
             label: t('inventory.navGlobalInventory'),
             icon: <Boxes className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
+          },
+          {
+            to: '/admin/alerts',
+            end: false,
+            label: t('inventory.navAlerts'),
+            icon: <Bell className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
+          },
+        ]
+      : []),
+    ...(hasFeature('s13d')
+      ? [
+          {
+            to: '/admin/analytics',
+            end: false,
+            label: t('governance.navAnalytics'),
+            icon: <BarChart3 className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
+          },
+          {
+            to: '/admin/settings',
+            end: false,
+            label: t('governance.navSettings'),
+            icon: <Settings className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
           },
         ]
       : []),
@@ -131,16 +157,19 @@ export function AdminLayout() {
         ))}
       </nav>
 
-      <div className="border-t border-cream/15 p-3">
+      <div className="relative overflow-hidden border-t border-cream/15 p-3">
+        <HeritageBackground motif="couscous" className="absolute -bottom-5 end-1 h-20 w-20" />
         <button
           type="button"
           onClick={handleLogout}
-          className="flex w-full items-center gap-2.5 rounded-btn px-3 py-2.5 text-sm font-medium text-cream/90 transition-colors hover:bg-cream/10 hover:text-cream"
+          className="relative z-10 flex w-full items-center gap-2.5 rounded-btn px-3 py-2.5 text-sm font-medium text-cream/90 transition-colors hover:bg-cream/10 hover:text-cream"
         >
           <LogOut className="h-4 w-4 shrink-0 rtl:rotate-180" strokeWidth={1.75} />
           <span>{t('auth.logout')}</span>
         </button>
-        <p className="mt-2 px-3 font-arabic text-[11px] text-cream/65">{t('common.slogan')}</p>
+        <p className="relative z-10 mt-2 px-3 font-arabic text-[11px] text-cream/65">
+          {t('common.slogan')}
+        </p>
       </div>
     </div>
   );

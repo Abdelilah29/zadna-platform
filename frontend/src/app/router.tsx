@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { createBrowserRouter } from 'react-router-dom';
+import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { P0FoundationPage } from '@/app/App';
 import { RoleGuard } from '@/app/RoleGuard';
 import { registerUnauthorizedHandler } from '@/api/http';
@@ -138,6 +138,16 @@ const AdminInventoryPage = lazy(() =>
     default: m.AdminInventoryPage,
   })),
 );
+const AdminAnalyticsPage = lazy(() =>
+  import('@/features/admin/AdminAnalyticsPage').then((m) => ({
+    default: m.AdminAnalyticsPage,
+  })),
+);
+const AdminSettingsPage = lazy(() =>
+  import('@/features/admin/AdminSettingsPage').then((m) => ({
+    default: m.AdminSettingsPage,
+  })),
+);
 const ComponentsShowcasePage = lazy(() =>
   import('@/features/dev/ComponentsShowcasePage').then((m) => ({
     default: m.ComponentsShowcasePage,
@@ -213,23 +223,35 @@ export const router = createBrowserRouter([
         : []),
     ],
   },
-  {
-    path: '/rdc',
-    element: <RoleGuard allowedRoles={['REGIONAL_MGR']}>{withSuspense(<RdcLayout />)}</RoleGuard>,
-    children: [
-      { index: true, element: withSuspense(<RdcSuppliesPage />) },
-      { path: 'transfers', element: withSuspense(<RdcTransfersPage />) },
-      ...(hasFeature('s13a')
-        ? [
-            { path: 'inventory', element: withSuspense(<WarehouseInventoryPage />) },
-            {
-              path: 'alerts',
-              element: withSuspense(<WarehouseAlertsPage showWarehouseFilter={false} />),
-            },
-          ]
-        : []),
-    ],
-  },
+  ...(hasFeature('s13a') || hasFeature('s13b')
+    ? [
+        {
+          path: '/rdc',
+          element: (
+            <RoleGuard allowedRoles={['REGIONAL_MGR']}>{withSuspense(<RdcLayout />)}</RoleGuard>
+          ),
+          children: [
+            ...(hasFeature('s13b')
+              ? [
+                  { index: true, element: withSuspense(<RdcSuppliesPage />) },
+                  { path: 'transfers', element: withSuspense(<RdcTransfersPage />) },
+                ]
+              : hasFeature('s13a')
+                ? [{ index: true, element: <Navigate to="/rdc/inventory" replace /> }]
+                : []),
+            ...(hasFeature('s13a')
+              ? [
+                  { path: 'inventory', element: withSuspense(<WarehouseInventoryPage />) },
+                  {
+                    path: 'alerts',
+                    element: withSuspense(<WarehouseAlertsPage showWarehouseFilter={false} />),
+                  },
+                ]
+              : []),
+          ],
+        },
+      ]
+    : []),
   {
     path: '/delivery',
     element: (
@@ -256,6 +278,12 @@ export const router = createBrowserRouter([
               path: 'alerts',
               element: withSuspense(<WarehouseAlertsPage showWarehouseFilter />),
             },
+          ]
+        : []),
+      ...(hasFeature('s13d')
+        ? [
+            { path: 'analytics', element: withSuspense(<AdminAnalyticsPage />) },
+            { path: 'settings', element: withSuspense(<AdminSettingsPage />) },
           ]
         : []),
     ],
