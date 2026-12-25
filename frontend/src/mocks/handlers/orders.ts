@@ -15,6 +15,7 @@ import { getDb, updateDb } from '@/mocks/db';
 import { serializeCart } from '@/mocks/cart';
 import { getAuthenticatedUser, jsonError, jsonOk } from '@/mocks/helpers';
 import { getSupplierAllowedTransitions } from '@/mocks/handlers/supplier';
+import { getWarehouseAllowedTransitions } from '@/mocks/handlers/warehouse';
 import type { MockOrderRecord, MockSubOrderRecord } from '@/mocks/seed';
 
 function getCustomer(request: Request) {
@@ -402,13 +403,24 @@ export const orderHandlers = [
             return { inventory, reserved, quantity, item };
           })
         : [];
+      const inventoryConflict = inventoryUpdates.find(
+        ({ inventory, reserved, quantity }) => !inventory || reserved.lt(quantity),
+      );
+      if (inventoryConflict) {
+        return jsonError(
+          409,
+          'STATE_CONFLICT',
+          'Reserved inventory is unavailable for this rejection',
+          { product_id: inventoryConflict.item.product_id },
+        );
+      }
 
       const now = new Date().toISOString();
       updateDb((draft) => {
         for (const { inventory, reserved, quantity, item } of inventoryUpdates) {
-          if (!inventory || reserved.lt(quantity)) continue;
+          if (!inventory) throw new Error('Inventory disappeared during supplier rejection');
           const target = draft.inventories.find((candidate) => candidate.id === inventory.id);
-          if (!target) continue;
+          if (!target) throw new Error('Inventory disappeared during supplier rejection');
           target.available_qty = quantityString(
             new Decimal(target.available_qty).plus(quantity),
             item.unit_type,
@@ -443,6 +455,50 @@ export const orderHandlers = [
       const updatedOrder = getDb().orders.find((candidate) => candidate.id === order.id)!;
       return jsonOk({
         sub_order: publicSubOrder(updated),
+        order_status: updatedOrder.status,
+      });
+    }
+
+    if (auth.user.role === 'LOCAL_MGR') {
+      const warehouseId = auth.user.assigned_warehouse?.id;
+      if (warehouseId && order.local_warehouse_id !== warehouseId) {
+        return jsonError(404, 'NOT_FOUND', 'Sub-order not found');
+      }
+      const allowed = getWarehouseAllowedTransitions(subOrder.status);
+      if (!allowed.includes(body.to_status)) {
+        return jsonError(409, 'ILLEGAL_TRANSITION', 'Transition not allowed for local warehouse', {
+          from: subOrder.status,
+          to: body.to_status,
+        });
+      }
+
+      const now = new Date().toISOString();
+      updateDb((draft) => {
+        const targetSubOrder = draft.subOrders.find((candidate) => candidate.id === subOrder.id);
+        if (!targetSubOrder) return;
+        targetSubOrder.status = body.to_status;
+        if (body.to_status === 'READY') targetSubOrder.ready_at = now;
+        targetSubOrder.allowed_transitions = getWarehouseAllowedTransitions(body.to_status);
+
+        const targetOrder = draft.orders.find((candidate) => candidate.id === order.id);
+        if (!targetOrder) return;
+        targetOrder.status = summarizeOrderStatus(
+          draft.subOrders
+            .filter((candidate) => candidate.order_id === order.id)
+            .map((candidate) => candidate.status),
+        );
+        targetOrder.sub_orders = draft.subOrders
+          .filter((candidate) => candidate.order_id === order.id)
+          .map(publicSubOrder);
+      });
+
+      const updated = getDb().subOrders.find((candidate) => candidate.id === subOrder.id)!;
+      const updatedOrder = getDb().orders.find((candidate) => candidate.id === order.id)!;
+      return jsonOk({
+        sub_order: {
+          ...publicSubOrder(updated),
+          allowed_transitions: getWarehouseAllowedTransitions(updated.status),
+        },
         order_status: updatedOrder.status,
       });
     }

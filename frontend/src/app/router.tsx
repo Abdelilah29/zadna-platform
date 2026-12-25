@@ -59,8 +59,18 @@ const SupplierProfilePage = lazy(() =>
     default: m.SupplierProfilePage,
   })),
 );
-const WarehouseStub = lazy(() =>
-  import('@/features/warehouse/StubPage').then((m) => ({ default: m.StubPage })),
+const WarehouseLayout = lazy(() =>
+  import('@/features/warehouse/WarehouseLayout').then((m) => ({ default: m.WarehouseLayout })),
+);
+const WarehouseDashboardPage = lazy(() =>
+  import('@/features/warehouse/WarehouseDashboardPage').then((m) => ({
+    default: m.WarehouseDashboardPage,
+  })),
+);
+const WarehouseOrdersPage = lazy(() =>
+  import('@/features/warehouse/WarehouseOrdersPage').then((m) => ({
+    default: m.WarehouseOrdersPage,
+  })),
 );
 const RdcStub = lazy(() =>
   import('@/features/rdc/StubPage').then((m) => ({ default: m.StubPage })),
@@ -125,8 +135,14 @@ export const router = createBrowserRouter([
     ],
   },
   {
-    path: '/warehouse/*',
-    element: <RoleGuard allowedRoles={['LOCAL_MGR']}>{withSuspense(<WarehouseStub />)}</RoleGuard>,
+    path: '/warehouse',
+    element: (
+      <RoleGuard allowedRoles={['LOCAL_MGR']}>{withSuspense(<WarehouseLayout />)}</RoleGuard>
+    ),
+    children: [
+      { index: true, element: withSuspense(<WarehouseDashboardPage />) },
+      { path: 'orders', element: withSuspense(<WarehouseOrdersPage />) },
+    ],
   },
   {
     path: '/rdc/*',

@@ -5,6 +5,7 @@ import { referenceHandlers } from '@/mocks/handlers/reference';
 import { addressHandlers, cartHandlers } from '@/mocks/handlers/cart';
 import { orderHandlers } from '@/mocks/handlers/orders';
 import { supplierHandlers } from '@/mocks/handlers/supplier';
+import { warehouseHandlers } from '@/mocks/handlers/warehouse';
 
 export function buildMockHandlers() {
   return [
@@ -15,5 +16,6 @@ export function buildMockHandlers() {
     ...(isModuleMocked('orders') ? orderHandlers : []),
     ...(isModuleMocked('addresses') ? addressHandlers : []),
     ...(isModuleMocked('suppliers') ? supplierHandlers : []),
+    ...(isModuleMocked('warehouse') ? warehouseHandlers : []),
   ];
 }
