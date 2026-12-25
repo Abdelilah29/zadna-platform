@@ -78,8 +78,25 @@ const RdcStub = lazy(() =>
 const DeliveryStub = lazy(() =>
   import('@/features/delivery/StubPage').then((m) => ({ default: m.StubPage })),
 );
-const AdminStub = lazy(() =>
-  import('@/features/admin/StubPage').then((m) => ({ default: m.StubPage })),
+const AdminLayout = lazy(() =>
+  import('@/features/admin/AdminLayout').then((m) => ({ default: m.AdminLayout })),
+);
+const AdminUsersPage = lazy(() =>
+  import('@/features/admin/AdminUsersPage').then((m) => ({ default: m.AdminUsersPage })),
+);
+const AdminSuppliersPage = lazy(() =>
+  import('@/features/admin/AdminSuppliersPage').then((m) => ({ default: m.AdminSuppliersPage })),
+);
+const AdminCatalogPage = lazy(() =>
+  import('@/features/admin/AdminCatalogPage').then((m) => ({ default: m.AdminCatalogPage })),
+);
+const AdminWarehousesPage = lazy(() =>
+  import('@/features/admin/AdminWarehousesPage').then((m) => ({ default: m.AdminWarehousesPage })),
+);
+const AdminSeasonalImportPage = lazy(() =>
+  import('@/features/admin/AdminSeasonalImportPage').then((m) => ({
+    default: m.AdminSeasonalImportPage,
+  })),
 );
 const ComponentsShowcasePage = lazy(() =>
   import('@/features/dev/ComponentsShowcasePage').then((m) => ({
@@ -155,8 +172,15 @@ export const router = createBrowserRouter([
     ),
   },
   {
-    path: '/admin/*',
-    element: <RoleGuard allowedRoles={['ADMIN']}>{withSuspense(<AdminStub />)}</RoleGuard>,
+    path: '/admin',
+    element: <RoleGuard allowedRoles={['ADMIN']}>{withSuspense(<AdminLayout />)}</RoleGuard>,
+    children: [
+      { index: true, element: withSuspense(<AdminUsersPage />) },
+      { path: 'suppliers', element: withSuspense(<AdminSuppliersPage />) },
+      { path: 'catalog', element: withSuspense(<AdminCatalogPage />) },
+      { path: 'warehouses', element: withSuspense(<AdminWarehousesPage />) },
+      { path: 'seasonal-import', element: withSuspense(<AdminSeasonalImportPage />) },
+    ],
   },
   { path: '/dev/components', element: withSuspense(<ComponentsShowcasePage />) },
 ]);
