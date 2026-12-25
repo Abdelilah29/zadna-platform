@@ -102,8 +102,16 @@ const RdcSuppliesPage = lazy(() =>
 const RdcTransfersPage = lazy(() =>
   import('@/features/rdc/RdcTransfersPage').then((m) => ({ default: m.RdcTransfersPage })),
 );
-const DeliveryStub = lazy(() =>
-  import('@/features/delivery/StubPage').then((m) => ({ default: m.StubPage })),
+const DeliveryLayout = lazy(() =>
+  import('@/features/delivery/DeliveryLayout').then((m) => ({ default: m.DeliveryLayout })),
+);
+const DeliveryHomePage = lazy(() =>
+  import('@/features/delivery/DeliveryHomePage').then((m) => ({ default: m.DeliveryHomePage })),
+);
+const DeliveryProfilePage = lazy(() =>
+  import('@/features/delivery/DeliveryProfilePage').then((m) => ({
+    default: m.DeliveryProfilePage,
+  })),
 );
 const AdminLayout = lazy(() =>
   import('@/features/admin/AdminLayout').then((m) => ({ default: m.AdminLayout })),
@@ -223,10 +231,14 @@ export const router = createBrowserRouter([
     ],
   },
   {
-    path: '/delivery/*',
+    path: '/delivery',
     element: (
-      <RoleGuard allowedRoles={['DELIVERY_AGENT']}>{withSuspense(<DeliveryStub />)}</RoleGuard>
+      <RoleGuard allowedRoles={['DELIVERY_AGENT']}>{withSuspense(<DeliveryLayout />)}</RoleGuard>
     ),
+    children: [
+      { index: true, element: withSuspense(<DeliveryHomePage />) },
+      { path: 'profile', element: withSuspense(<DeliveryProfilePage />) },
+    ],
   },
   {
     path: '/admin',
