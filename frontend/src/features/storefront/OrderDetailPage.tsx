@@ -1,18 +1,23 @@
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { useEffect } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, MapPin } from 'lucide-react';
+import { ArrowLeft, MapPin, Star } from 'lucide-react';
 import { getOrder } from '@/api/orders';
+import { rateOrder } from '@/api/governance';
 import { ApiClientError, translateApiError } from '@/api/errors';
+import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { Ltr } from '@/components/ui/Ltr';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { StatusPill } from '@/components/ui/StatusPill';
+import { useToastStore } from '@/components/ui/toastStore';
 import { queryKeys } from '@/api/queryKeys';
 import { OrderAmount, SubOrderTracker } from '@/features/storefront/OrderTracking';
 import { formatAlgiersDate, type SupportedLang } from '@/lib/format';
+import { hasFeature } from '@/lib/env';
+import { cn } from '@/lib/cn';
 import { useAuthStore } from '@/features/auth/authStore';
 
 export function OrderDetailPage() {
@@ -20,7 +25,26 @@ export function OrderDetailPage() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const user = useAuthStore((state) => state.user);
+  const pushToast = useToastStore((state) => state.push);
   const lang: SupportedLang = i18n.language.toLowerCase().startsWith('ar') ? 'ar' : 'fr';
+  const [stars, setStars] = useState(5);
+  const [comment, setComment] = useState('');
+  const [rated, setRated] = useState(false);
+
+  const ratingMutation = useMutation({
+    mutationFn: () => rateOrder(orderId, { stars, comment: comment.trim() || null }),
+    onSuccess: () => {
+      setRated(true);
+      pushToast({ tone: 'success', title: t('storefront.rateSuccess') });
+    },
+    onError: (err) => {
+      pushToast({
+        tone: 'error',
+        title: translateApiError(err),
+        requestId: err instanceof ApiClientError ? err.requestId : null,
+      });
+    },
+  });
   const orderQuery = useQuery({
     queryKey: queryKeys.order(orderId),
     queryFn: () => getOrder(orderId),
@@ -126,6 +150,54 @@ export function OrderDetailPage() {
           <SubOrderTracker key={subOrder.id} subOrder={subOrder} />
         ))}
       </section>
+
+      {hasFeature('s13d') && order.status === 'DELIVERED' && (
+        <section className="surface-card space-y-3 p-5">
+          <h2 className="font-sora text-base font-bold text-charcoal">
+            {t('storefront.rateOrderTitle')}
+          </h2>
+          {rated ? (
+            <p className="text-sm font-semibold text-green">{t('storefront.rateSuccess')}</p>
+          ) : (
+            <>
+              <p className="text-xs text-charcoal/70">{t('storefront.rateOrderHint')}</p>
+              <div className="flex items-center gap-1.5">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    aria-label={`${n} / 5`}
+                    onClick={() => setStars(n)}
+                    className="rounded-btn p-1.5 transition hover:bg-cream"
+                  >
+                    <Star
+                      className={cn(
+                        'h-6 w-6',
+                        n <= stars ? 'fill-amber text-amber' : 'text-charcoal/30',
+                      )}
+                      strokeWidth={1.75}
+                    />
+                  </button>
+                ))}
+              </div>
+              <textarea
+                rows={2}
+                value={comment}
+                onChange={(e) => setComment(e.target.value)}
+                placeholder={t('storefront.rateCommentPlaceholder')}
+                className="block w-full rounded-btn border border-olive/20 px-3 py-2 text-sm"
+              />
+              <Button
+                variant="primary"
+                loading={ratingMutation.isPending}
+                onClick={() => ratingMutation.mutate()}
+              >
+                {t('storefront.rateSubmit')}
+              </Button>
+            </>
+          )}
+        </section>
+      )}
     </div>
   );
 }

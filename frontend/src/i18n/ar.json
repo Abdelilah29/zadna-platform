@@ -179,7 +179,12 @@
     "pickWilayaSubtitle": "تتوفر المنتجات والأسعار حسب المستودع المحلي لولايتك",
     "searchWilayaPlaceholder": "ابحث عن ولاية (الاسم أو الرمز)...",
     "soonServed": "قريباً",
-    "producerLabel": "المنتج"
+    "producerLabel": "المنتج",
+    "rateOrderTitle": "تقييم هذا الطلب",
+    "rateOrderHint": "شاركنا رأيك في المنتجات والتوصيل.",
+    "rateCommentPlaceholder": "تعليق اختياري...",
+    "rateSubmit": "إرسال التقييم",
+    "rateSuccess": "شكراً على تقييمك!"
   },
   "supplier": {
     "title": "بوابة المورد",

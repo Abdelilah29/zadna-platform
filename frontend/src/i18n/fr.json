@@ -179,7 +179,12 @@
     "pickWilayaSubtitle": "Les stocks et disponibilités dépendent de votre entrepôt local",
     "searchWilayaPlaceholder": "Rechercher une wilaya (nom ou code)...",
     "soonServed": "Bientôt",
-    "producerLabel": "Producteur"
+    "producerLabel": "Producteur",
+    "rateOrderTitle": "Évaluer cette commande",
+    "rateOrderHint": "Partagez votre avis sur les produits et la livraison.",
+    "rateCommentPlaceholder": "Commentaire optionnel...",
+    "rateSubmit": "Envoyer mon avis",
+    "rateSuccess": "Merci pour votre évaluation !"
   },
   "supplier": {
     "title": "Portail fournisseur",
