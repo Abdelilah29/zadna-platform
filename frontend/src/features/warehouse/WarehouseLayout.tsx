@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
+  ArrowLeftRight,
   Bell,
   Boxes,
   ClipboardList,
@@ -54,6 +55,16 @@ export function WarehouseLayout() {
             end: false,
             label: t('inventory.navAlerts'),
             icon: <Bell className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
+          },
+        ]
+      : []),
+    ...(hasFeature('s13b')
+      ? [
+          {
+            to: '/warehouse/transfers',
+            end: false,
+            label: t('warehouse.navTransfers'),
+            icon: <ArrowLeftRight className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
           },
         ]
       : []),

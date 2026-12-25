@@ -3,6 +3,7 @@ import { createBrowserRouter } from 'react-router-dom';
 import { P0FoundationPage } from '@/app/App';
 import { RoleGuard } from '@/app/RoleGuard';
 import { registerUnauthorizedHandler } from '@/api/http';
+import { hasFeature } from '@/lib/env';
 
 const StorefrontLayout = lazy(() =>
   import('@/features/storefront/StorefrontLayout').then((m) => ({ default: m.StorefrontLayout })),
@@ -54,6 +55,11 @@ const SupplierSubOrdersPage = lazy(() =>
     default: m.SupplierSubOrdersPage,
   })),
 );
+const SupplierSupplyRequestsPage = lazy(() =>
+  import('@/features/supplier/SupplierSupplyRequestsPage').then((m) => ({
+    default: m.SupplierSupplyRequestsPage,
+  })),
+);
 const SupplierProfilePage = lazy(() =>
   import('@/features/supplier/SupplierProfilePage').then((m) => ({
     default: m.SupplierProfilePage,
@@ -82,8 +88,19 @@ const WarehouseAlertsPage = lazy(() =>
     default: m.WarehouseAlertsPage,
   })),
 );
-const RdcStub = lazy(() =>
-  import('@/features/rdc/StubPage').then((m) => ({ default: m.StubPage })),
+const WarehouseTransfersPage = lazy(() =>
+  import('@/features/warehouse/WarehouseTransfersPage').then((m) => ({
+    default: m.WarehouseTransfersPage,
+  })),
+);
+const RdcLayout = lazy(() =>
+  import('@/features/rdc/RdcLayout').then((m) => ({ default: m.RdcLayout })),
+);
+const RdcSuppliesPage = lazy(() =>
+  import('@/features/rdc/RdcSuppliesPage').then((m) => ({ default: m.RdcSuppliesPage })),
+);
+const RdcTransfersPage = lazy(() =>
+  import('@/features/rdc/RdcTransfersPage').then((m) => ({ default: m.RdcTransfersPage })),
 );
 const DeliveryStub = lazy(() =>
   import('@/features/delivery/StubPage').then((m) => ({ default: m.StubPage })),
@@ -163,6 +180,9 @@ export const router = createBrowserRouter([
       { index: true, element: withSuspense(<SupplierDashboardPage />) },
       { path: 'products', element: withSuspense(<SupplierProductsPage />) },
       { path: 'sub-orders', element: withSuspense(<SupplierSubOrdersPage />) },
+      ...(hasFeature('s13b')
+        ? [{ path: 'supplies', element: withSuspense(<SupplierSupplyRequestsPage />) }]
+        : []),
       { path: 'profile', element: withSuspense(<SupplierProfilePage />) },
     ],
   },
@@ -174,13 +194,33 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: withSuspense(<WarehouseDashboardPage />) },
       { path: 'orders', element: withSuspense(<WarehouseOrdersPage />) },
-      { path: 'inventory', element: withSuspense(<WarehouseInventoryPage />) },
-      { path: 'alerts', element: withSuspense(<WarehouseAlertsPage />) },
+      ...(hasFeature('s13a')
+        ? [
+            { path: 'inventory', element: withSuspense(<WarehouseInventoryPage />) },
+            { path: 'alerts', element: withSuspense(<WarehouseAlertsPage />) },
+          ]
+        : []),
+      ...(hasFeature('s13b')
+        ? [{ path: 'transfers', element: withSuspense(<WarehouseTransfersPage />) }]
+        : []),
     ],
   },
   {
-    path: '/rdc/*',
-    element: <RoleGuard allowedRoles={['REGIONAL_MGR']}>{withSuspense(<RdcStub />)}</RoleGuard>,
+    path: '/rdc',
+    element: <RoleGuard allowedRoles={['REGIONAL_MGR']}>{withSuspense(<RdcLayout />)}</RoleGuard>,
+    children: [
+      { index: true, element: withSuspense(<RdcSuppliesPage />) },
+      { path: 'transfers', element: withSuspense(<RdcTransfersPage />) },
+      ...(hasFeature('s13a')
+        ? [
+            { path: 'inventory', element: withSuspense(<WarehouseInventoryPage />) },
+            {
+              path: 'alerts',
+              element: withSuspense(<WarehouseAlertsPage showWarehouseFilter={false} />),
+            },
+          ]
+        : []),
+    ],
   },
   {
     path: '/delivery/*',
@@ -197,7 +237,15 @@ export const router = createBrowserRouter([
       { path: 'catalog', element: withSuspense(<AdminCatalogPage />) },
       { path: 'warehouses', element: withSuspense(<AdminWarehousesPage />) },
       { path: 'seasonal-import', element: withSuspense(<AdminSeasonalImportPage />) },
-      { path: 'inventory', element: withSuspense(<AdminInventoryPage />) },
+      ...(hasFeature('s13a')
+        ? [
+            { path: 'inventory', element: withSuspense(<AdminInventoryPage />) },
+            {
+              path: 'alerts',
+              element: withSuspense(<WarehouseAlertsPage showWarehouseFilter />),
+            },
+          ]
+        : []),
     ],
   },
   { path: '/dev/components', element: withSuspense(<ComponentsShowcasePage />) },

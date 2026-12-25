@@ -11,11 +11,13 @@ import {
   Menu,
   Package,
   Sprout,
+  Truck,
   X,
 } from 'lucide-react';
 import { useAuthStore } from '@/features/auth/authStore';
 import { Ltr } from '@/components/ui/Ltr';
 import { cn } from '@/lib/cn';
+import { hasFeature } from '@/lib/env';
 import type { SupportedLang } from '@/lib/format';
 
 export function SupplierLayout() {
@@ -52,6 +54,16 @@ export function SupplierLayout() {
       label: t('supplier.navSubOrders'),
       icon: <ClipboardList className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
     },
+    ...(hasFeature('s13b')
+      ? [
+          {
+            to: '/supplier/supplies',
+            end: false,
+            label: t('supplier.navSupplies'),
+            icon: <Truck className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
+          },
+        ]
+      : []),
     {
       to: '/supplier/profile',
       end: false,
