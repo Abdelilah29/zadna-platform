@@ -1,7 +1,15 @@
 import { useMemo, useState } from 'react';
+import Decimal from 'decimal.js';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeftRight, PackageCheck, Plus, XCircle } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  ChevronLeft,
+  ChevronRight,
+  PackageCheck,
+  Plus,
+  XCircle,
+} from 'lucide-react';
 import { getWarehouseInventory } from '@/api/inventory';
 import { cancelTransfer, createTransfer, getTransfers, receiveTransfer } from '@/api/logistics';
 import { queryKeys } from '@/api/queryKeys';
@@ -16,12 +24,15 @@ import { Ltr } from '@/components/ui/Ltr';
 import { useToastStore } from '@/components/ui/toastStore';
 import type { Transfer } from '@/api/types';
 
+const PAGE_SIZE = 20;
+
 export function WarehouseTransfersPage() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const pushToast = useToastStore((s) => s.push);
   const myWarehouseId = useAuthStore((s) => s.user?.assigned_warehouse?.id ?? '');
 
+  const [page, setPage] = useState(1);
   const [createOpen, setCreateOpen] = useState(false);
   const [sourceRdcId, setSourceRdcId] = useState('');
   const [productId, setProductId] = useState('');
@@ -29,29 +40,40 @@ export function WarehouseTransfersPage() {
 
   const [receiveTarget, setReceiveTarget] = useState<Transfer | null>(null);
   const [receivedMap, setReceivedMap] = useState<Record<string, string>>({});
+  const [receiveError, setReceiveError] = useState<string | null>(null);
 
   const transfersQuery = useQuery({
-    queryKey: queryKeys.transfers({ page: 1, page_size: 50 }),
-    queryFn: () => getTransfers({ page: 1, page_size: 50 }),
+    queryKey: queryKeys.transfers({ page, page_size: PAGE_SIZE }),
+    queryFn: () => getTransfers({ page, page_size: PAGE_SIZE }),
+  });
+
+  const discoveryQuery = useQuery({
+    queryKey: queryKeys.transfers({ page: 1, page_size: 100 }),
+    queryFn: () => getTransfers({ page: 1, page_size: 100 }),
   });
 
   const inventoryQuery = useQuery({
-    queryKey: queryKeys.warehouseInventory({ page: 1, page_size: 50 }),
-    queryFn: () => getWarehouseInventory({ page: 1, page_size: 50 }),
+    queryKey: queryKeys.warehouseInventory({ page: 1, page_size: 100 }),
+    queryFn: () => getWarehouseInventory({ page: 1, page_size: 100 }),
   });
 
   const transfers = useMemo(() => transfersQuery.data?.items ?? [], [transfersQuery.data?.items]);
+  const pageCount = Math.ceil((transfersQuery.data?.total ?? 0) / PAGE_SIZE);
 
   // Per Master Prompt §9: derive allowed source RDCs only from transfers already seen
   const knownSourceRdcs = useMemo(() => {
     const map = new Map<string, { id: string; code: string; name_fr: string }>();
-    for (const tr of transfers) {
+    for (const tr of discoveryQuery.data?.items ?? []) {
       if (tr.dest_warehouse.id === myWarehouseId && tr.source_warehouse.id !== myWarehouseId) {
         map.set(tr.source_warehouse.id, tr.source_warehouse);
       }
     }
     return Array.from(map.values());
-  }, [transfers, myWarehouseId]);
+  }, [discoveryQuery.data?.items, myWarehouseId]);
+
+  const unitTypes = new Map(
+    (inventoryQuery.data?.items ?? []).map((row) => [row.product.id, row.product.unit_type]),
+  );
 
   const invalidate = async () => {
     await Promise.all([
@@ -125,6 +147,34 @@ export function WarehouseTransfersPage() {
     setCreateOpen(true);
   };
 
+  const submitReceive = () => {
+    if (!receiveTarget) return;
+    for (const item of receiveTarget.items) {
+      let quantity: Decimal;
+      try {
+        quantity = new Decimal(receivedMap[item.product.id] ?? '');
+      } catch {
+        setReceiveError(t('supplier.supplyQtyInvalid'));
+        return;
+      }
+      const maximum = new Decimal(item.qty_shipped ?? item.qty_requested);
+      const unitType = unitTypes.get(item.product.id);
+      if (
+        !unitType ||
+        !quantity.isFinite() ||
+        quantity.lt(0) ||
+        quantity.gt(maximum) ||
+        (unitType === 'UNIT' && !quantity.isInteger()) ||
+        (unitType === 'WEIGHT_KG' && quantity.decimalPlaces() > 3)
+      ) {
+        setReceiveError(t('supplier.supplyQtyInvalid'));
+        return;
+      }
+    }
+    setReceiveError(null);
+    receiveMutation.mutate(receiveTarget);
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -192,9 +242,7 @@ export function WarehouseTransfersPage() {
                     <li key={item.product.id} className="flex justify-between gap-2">
                       <span>{item.product.name_fr}</span>
                       <span className="font-semibold">
-                        <Ltr>
-                          {item.qty_shipped ?? item.qty_requested}
-                        </Ltr>
+                        <Ltr>{item.qty_shipped ?? item.qty_requested}</Ltr>
                       </span>
                     </li>
                   ))}
@@ -213,6 +261,7 @@ export function WarehouseTransfersPage() {
                     {t('warehouse.cancelTransfer')}
                   </Button>
                 )}
+
                 {tr.status === 'IN_TRANSIT' && (
                   <Button
                     variant="primary"
@@ -233,6 +282,36 @@ export function WarehouseTransfersPage() {
               </div>
             </article>
           ))}
+        </div>
+      )}
+
+      {pageCount > 1 && (
+        <div className="flex items-center justify-between rounded-card-compact border border-olive/10 bg-white px-4 py-2.5 text-xs text-charcoal/80">
+          <span>
+            <Ltr>
+              {page} / {pageCount} ({transfersQuery.data?.total ?? 0})
+            </Ltr>
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={page <= 1}
+              onClick={() => setPage((current) => current - 1)}
+              aria-label="Previous page"
+              className="flex h-8 w-8 items-center justify-center rounded-btn border border-olive/15 text-olive hover:border-olive/40 disabled:opacity-40"
+            >
+              <ChevronLeft className="h-4 w-4 rtl:rotate-180" strokeWidth={1.75} />
+            </button>
+            <button
+              type="button"
+              disabled={page >= pageCount}
+              onClick={() => setPage((current) => current + 1)}
+              aria-label="Next page"
+              className="flex h-8 w-8 items-center justify-center rounded-btn border border-olive/15 text-olive hover:border-olive/40 disabled:opacity-40"
+            >
+              <ChevronRight className="h-4 w-4 rtl:rotate-180" strokeWidth={1.75} />
+            </button>
+          </div>
         </div>
       )}
 
@@ -311,17 +390,14 @@ export function WarehouseTransfersPage() {
             <Button variant="secondary" onClick={() => setReceiveTarget(null)}>
               {t('warehouse.cancel')}
             </Button>
-            <Button
-              variant="primary"
-              loading={receiveMutation.isPending}
-              onClick={() => receiveTarget && receiveMutation.mutate(receiveTarget)}
-            >
+            <Button variant="primary" loading={receiveMutation.isPending} onClick={submitReceive}>
               {t('warehouse.confirmReceive')}
             </Button>
           </div>
         }
       >
         <div className="space-y-3">
+          {receiveError && <ErrorBanner message={receiveError} />}
           {receiveTarget?.items.map((item) => (
             <div key={item.product.id}>
               <label className="block text-xs font-semibold">

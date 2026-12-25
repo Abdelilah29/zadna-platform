@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
 import Decimal from 'decimal.js';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
+  ChevronLeft,
+  ChevronRight,
   AlertTriangle,
   Download,
   Plus,
@@ -30,6 +32,14 @@ import { cn } from '@/lib/cn';
 import type { SupplyRequest, SupplyStatus } from '@/api/types';
 
 const STEPPER_STEPS: SupplyStatus[] = ['REQUESTED', 'APPROVED', 'IN_TRANSIT', 'RECEIVED'];
+const ACTIVE_STATUSES: SupplyStatus[] = [
+  'REQUESTED',
+  'APPROVED',
+  'IN_TRANSIT',
+  'REJECTED',
+  'CANCELLED',
+];
+const PAGE_SIZE = 20;
 
 function getVariance(reqQty: string, recQty: string | null): string {
   if (recQty === null) return '—';
@@ -89,6 +99,7 @@ export function SupplierSupplyRequestsPage() {
   const lang: SupportedLang = i18n.language.toLowerCase().startsWith('ar') ? 'ar' : 'fr';
 
   const [tab, setTab] = useState<'active' | 'history'>('active');
+  const [page, setPage] = useState(1);
   const [createOpen, setCreateOpen] = useState(false);
   const [productId, setProductId] = useState('');
   const [rdcId, setRdcId] = useState('');
@@ -103,37 +114,60 @@ export function SupplierSupplyRequestsPage() {
   const [dispatchVehicle, setDispatchVehicle] = useState('');
   const [dispatchError, setDispatchError] = useState<string | null>(null);
 
-  const suppliesQuery = useQuery({
-    queryKey: queryKeys.supplierSupplyRequests({ page: 1, page_size: 50 }),
-    queryFn: () => getSupplierSupplyRequests({ page: 1, page_size: 50 }),
-  });
-
-  const productsQuery = useQuery({
-    queryKey: queryKeys.supplierProducts({ is_active: true, page: 1, page_size: 50 }),
-    queryFn: () => getSupplierProducts({ is_active: true, page: 1, page_size: 50 }),
+  const discoveryQuery = useQuery({
+    queryKey: queryKeys.supplierSupplyRequests({ page: 1, page_size: 100 }),
+    queryFn: () => getSupplierSupplyRequests({ page: 1, page_size: 100 }),
     enabled: isVerified,
   });
 
-  const supplies = useMemo(() => suppliesQuery.data?.items ?? [], [suppliesQuery.data?.items]);
+  const activeQueries = useQueries({
+    queries: ACTIVE_STATUSES.map((status) => ({
+      queryKey: queryKeys.supplierSupplyRequests({ status, page: 1, page_size: 100 }),
+      queryFn: () => getSupplierSupplyRequests({ status, page: 1, page_size: 100 }),
+      enabled: isVerified && tab === 'active',
+    })),
+  });
+
+  const historyQuery = useQuery({
+    queryKey: queryKeys.supplierSupplyRequests({ status: 'RECEIVED', page, page_size: PAGE_SIZE }),
+    queryFn: () => getSupplierSupplyRequests({ status: 'RECEIVED', page, page_size: PAGE_SIZE }),
+    enabled: isVerified && tab === 'history',
+  });
+
+  const productsQuery = useQuery({
+    queryKey: queryKeys.supplierProducts({ is_active: true, page: 1, page_size: 100 }),
+    queryFn: () => getSupplierProducts({ is_active: true, page: 1, page_size: 100 }),
+    enabled: isVerified,
+  });
+
   const activeSupplies = useMemo(
-    () => supplies.filter((sr) => sr.status !== 'RECEIVED'),
-    [supplies],
+    () =>
+      activeQueries
+        .flatMap((query) => query.data?.items ?? [])
+        .sort((a, b) => b.created_at.localeCompare(a.created_at)),
+    [activeQueries],
   );
   const receivedSupplies = useMemo(
-    () => supplies.filter((sr) => sr.status === 'RECEIVED'),
-    [supplies],
+    () => historyQuery.data?.items ?? [],
+    [historyQuery.data?.items],
   );
+  const activeTotal = activeQueries.reduce((total, query) => total + (query.data?.total ?? 0), 0);
+  const activeLoading = activeQueries.some((query) => query.isLoading);
+  const activeError = activeQueries.find((query) => query.isError)?.error;
+  const listTotal = tab === 'active' ? activeTotal : (historyQuery.data?.total ?? 0);
+  const pageCount = Math.ceil(listTotal / PAGE_SIZE);
+  const visibleActiveSupplies = activeSupplies.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   // Discover RDC IDs from existing supply requests per contract limits (§9)
   const knownRdcs = useMemo(() => {
     const map = new Map<string, { id: string; code: string; name_fr: string }>();
-    for (const sr of supplies) {
+    for (const sr of discoveryQuery.data?.items ?? []) {
       if (!map.has(sr.dest_warehouse.id)) {
         map.set(sr.dest_warehouse.id, sr.dest_warehouse);
       }
     }
     return Array.from(map.values());
-  }, [supplies]);
+  }, [discoveryQuery.data?.items]);
 
   const invalidate = async () => {
     await Promise.all([
@@ -159,6 +193,7 @@ export function SupplierSupplyRequestsPage() {
       pushToast({ tone: 'success', title: t('supplier.supplyCreated') });
       setCreateOpen(false);
       setFormError(null);
+      setPage(1);
     },
     onError: (err) => {
       setFormError(translateApiError(err));
@@ -205,14 +240,29 @@ export function SupplierSupplyRequestsPage() {
 
   const handleSubmitCreate = () => {
     if (!productId || !rdcId) return;
-    let validQty = false;
+    const product = productsQuery.data?.items.find((item) => item.id === productId);
+    let quantity: Decimal;
     try {
-      validQty = new Decimal(qtyRequested.trim()).gt(0);
+      quantity = new Decimal(qtyRequested.trim());
     } catch {
-      validQty = false;
-    }
-    if (!validQty) {
       setFormError(t('supplier.supplyQtyInvalid'));
+      return;
+    }
+    if (
+      !product ||
+      !quantity.isFinite() ||
+      !quantity.gt(0) ||
+      quantity.lt(new Decimal(product.min_order_qty)) ||
+      (product.unit_type === 'UNIT' && !quantity.isInteger()) ||
+      (product.unit_type === 'WEIGHT_KG' && quantity.decimalPlaces() > 3) ||
+      !new Decimal(product.qty_step).gt(0) ||
+      !quantity.mod(new Decimal(product.qty_step)).isZero()
+    ) {
+      setFormError(t('supplier.supplyQtyInvalid'));
+      return;
+    }
+    if (Boolean(deliveryDate.trim()) !== Boolean(vehicle.trim())) {
+      setFormError(t('supplier.supplyDateVehicleRequired'));
       return;
     }
     setFormError(null);
@@ -229,6 +279,31 @@ export function SupplierSupplyRequestsPage() {
     dispatchMutation.mutate(dispatchTarget.id);
   };
 
+  const exportReceivedHistory = async () => {
+    try {
+      const allRows: SupplyRequest[] = [];
+      let pageNumber = 1;
+      let total = Number.POSITIVE_INFINITY;
+      while (allRows.length < total) {
+        const result = await getSupplierSupplyRequests({
+          status: 'RECEIVED',
+          page: pageNumber,
+          page_size: 100,
+        });
+        allRows.push(...result.items);
+        total = result.total;
+        pageNumber += 1;
+      }
+      downloadCsv(allRows);
+    } catch (err) {
+      pushToast({
+        tone: 'error',
+        title: translateApiError(err),
+        requestId: isApiClientError(err) ? err.requestId : null,
+      });
+    }
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between print:hidden">
@@ -238,7 +313,7 @@ export function SupplierSupplyRequestsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {tab === 'history' && receivedSupplies.length > 0 && (
+          {tab === 'history' && (historyQuery.data?.total ?? 0) > 0 && (
             <>
               <Button
                 variant="secondary"
@@ -252,7 +327,7 @@ export function SupplierSupplyRequestsPage() {
                 variant="secondary"
                 size="sm"
                 icon={<Download className="h-4 w-4" strokeWidth={1.75} />}
-                onClick={() => downloadCsv(receivedSupplies)}
+                onClick={() => void exportReceivedHistory()}
               >
                 {t('supplier.exportCsv')}
               </Button>
@@ -280,7 +355,7 @@ export function SupplierSupplyRequestsPage() {
         </div>
       )}
 
-      {isVerified && knownRdcs.length === 0 && !suppliesQuery.isLoading && (
+      {isVerified && knownRdcs.length === 0 && !discoveryQuery.isLoading && (
         <div className="rounded-card-compact border border-olive/15 bg-cream/60 p-4 text-xs text-charcoal/80">
           {t('supplier.noRdcKnown')}
         </div>
@@ -291,34 +366,52 @@ export function SupplierSupplyRequestsPage() {
           <button
             key={k}
             type="button"
-            onClick={() => setTab(k)}
+            onClick={() => {
+              setTab(k);
+              setPage(1);
+            }}
             className={cn(
               'rounded-btn px-3.5 py-1.5 text-xs font-semibold transition',
-              tab === k ? 'bg-olive text-cream shadow-rest' : 'text-charcoal/75 hover:text-charcoal',
+              tab === k
+                ? 'bg-olive text-cream shadow-rest'
+                : 'text-charcoal/75 hover:text-charcoal',
             )}
           >
             {k === 'active'
-              ? `${t('supplier.suppliesTabActive')} (${activeSupplies.length})`
-              : `${t('supplier.suppliesTabHistory')} (${receivedSupplies.length})`}
+              ? `${t('supplier.suppliesTabActive')} (${activeTotal})`
+              : `${t('supplier.suppliesTabHistory')} (${historyQuery.data?.total ?? 0})`}
           </button>
         ))}
       </div>
 
-      {suppliesQuery.isError && (
+      {discoveryQuery.isError && (
         <ErrorBanner
-          message={translateApiError(suppliesQuery.error)}
-          onRetry={() => void suppliesQuery.refetch()}
+          message={translateApiError(discoveryQuery.error)}
+          onRetry={() => void discoveryQuery.refetch()}
         />
       )}
 
-      {suppliesQuery.isLoading ? (
+      {(tab === 'active' ? activeError : historyQuery.isError) && (
+        <ErrorBanner
+          message={translateApiError(tab === 'active' ? activeError : historyQuery.error)}
+          onRetry={() => {
+            if (tab === 'active') {
+              void Promise.all(activeQueries.map((query) => query.refetch()));
+            } else {
+              void historyQuery.refetch();
+            }
+          }}
+        />
+      )}
+
+      {(tab === 'active' ? activeLoading : historyQuery.isLoading) ? (
         <div className="space-y-3">
           {Array.from({ length: 2 }).map((_, idx) => (
             <div key={idx} className="surface-card h-28 zadna-skeleton" />
           ))}
         </div>
       ) : tab === 'active' ? (
-        activeSupplies.length === 0 ? (
+        activeTotal === 0 ? (
           <EmptyState
             icon={<Truck className="h-6 w-6" strokeWidth={1.75} />}
             title={t('supplier.emptySuppliesTitle')}
@@ -326,7 +419,7 @@ export function SupplierSupplyRequestsPage() {
           />
         ) : (
           <div className="space-y-4">
-            {activeSupplies.map((sr) => {
+            {visibleActiveSupplies.map((sr) => {
               const stepIdx = STEPPER_STEPS.indexOf(sr.status);
               const isTerminalError = sr.status === 'REJECTED' || sr.status === 'CANCELLED';
               return (
@@ -353,9 +446,8 @@ export function SupplierSupplyRequestsPage() {
                           </Ltr>
                         </p>
                       )}
-                      {sr.qa_note && (
-                        <p className="mt-1 text-xs text-terracotta">{sr.qa_note}</p>
-                      )}
+
+                      {sr.qa_note && <p className="mt-1 text-xs text-terracotta">{sr.qa_note}</p>}
                     </div>
 
                     {sr.status === 'APPROVED' && (
@@ -405,7 +497,7 @@ export function SupplierSupplyRequestsPage() {
             })}
           </div>
         )
-      ) : receivedSupplies.length === 0 ? (
+      ) : (historyQuery.data?.total ?? 0) === 0 ? (
         <EmptyState
           icon={<Truck className="h-6 w-6" strokeWidth={1.75} />}
           title={t('supplier.emptyHistoryTitle')}
@@ -468,6 +560,36 @@ export function SupplierSupplyRequestsPage() {
                 ))}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {pageCount > 1 && (
+        <div className="flex items-center justify-between rounded-card-compact border border-olive/10 bg-white px-4 py-2.5 text-xs text-charcoal/80 print:hidden">
+          <span>
+            <Ltr>
+              {page} / {pageCount} ({listTotal})
+            </Ltr>
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={page <= 1}
+              onClick={() => setPage((current) => current - 1)}
+              aria-label="Previous page"
+              className="flex h-8 w-8 items-center justify-center rounded-btn border border-olive/15 text-olive hover:border-olive/40 disabled:opacity-40"
+            >
+              <ChevronLeft className="h-4 w-4 rtl:rotate-180" strokeWidth={1.75} />
+            </button>
+            <button
+              type="button"
+              disabled={page >= pageCount}
+              onClick={() => setPage((current) => current + 1)}
+              aria-label="Next page"
+              className="flex h-8 w-8 items-center justify-center rounded-btn border border-olive/15 text-olive hover:border-olive/40 disabled:opacity-40"
+            >
+              <ChevronRight className="h-4 w-4 rtl:rotate-180" strokeWidth={1.75} />
+            </button>
           </div>
         </div>
       )}

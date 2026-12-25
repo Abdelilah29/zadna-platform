@@ -11,8 +11,19 @@ function getStaff(request: Request) {
   if (!['LOCAL_MGR', 'REGIONAL_MGR', 'ADMIN'].includes(auth.user.role)) {
     return { error: jsonError(403, 'FORBIDDEN', 'Role cannot access inventory') };
   }
+  if (auth.user.role !== 'ADMIN') {
+    const expectedType = auth.user.role === 'LOCAL_MGR' ? 'LOCAL_WILAYA' : 'REGIONAL_DC';
+    if (auth.user.assigned_warehouse?.type !== expectedType) {
+      return {
+        error: jsonError(403, 'FORBIDDEN', 'Staff user has no matching assigned warehouse'),
+      };
+    }
+  }
   return { user: auth.user };
 }
+
+const INVENTORY_STATUSES: InventoryStatus[] = ['AVAILABLE', 'LOW_STOCK', 'OUT_OF_STOCK'];
+const ACTIVE_REPLENISHMENT_STATUSES = new Set(['REQUESTED', 'APPROVED', 'IN_TRANSIT']);
 
 function serializeInventory(row: ReturnType<typeof getDb>['inventories'][number]): InventoryRow {
   const { product_id: _pid, warehouse_id: _wid, ...rest } = row;
@@ -27,6 +38,9 @@ export const inventoryHandlers = [
     const url = new URL(request.url);
     const requestedWhId = url.searchParams.get('warehouse_id');
     const statusFilter = url.searchParams.get('status') as InventoryStatus | null;
+    if (statusFilter && !INVENTORY_STATUSES.includes(statusFilter)) {
+      return jsonError(422, 'VALIDATION_ERROR', 'Invalid inventory status');
+    }
     const page = Math.max(1, Number(url.searchParams.get('page') ?? 1) || 1);
     const pageSize = Math.min(
       100,
@@ -74,8 +88,8 @@ export const inventoryHandlers = [
     } catch {
       return jsonError(422, 'INVALID_QUANTITY', 'Invalid delta_qty');
     }
-    if (delta.isZero()) {
-      return jsonError(422, 'INVALID_QUANTITY', 'delta_qty cannot be 0');
+    if (!delta.isFinite() || delta.isZero()) {
+      return jsonError(422, 'INVALID_QUANTITY', 'delta_qty must be finite and non-zero');
     }
 
     const targetWhId =
@@ -85,6 +99,12 @@ export const inventoryHandlers = [
       (r) => r.warehouse_id === targetWhId && r.product_id === body.product_id,
     );
     if (!row) return jsonError(404, 'NOT_FOUND', 'Inventory row not found');
+    if (
+      (row.product.unit_type === 'UNIT' && !delta.isInteger()) ||
+      (row.product.unit_type === 'WEIGHT_KG' && delta.decimalPlaces() > 3)
+    ) {
+      return jsonError(422, 'INVALID_QUANTITY', 'delta_qty precision is invalid for this product');
+    }
 
     const nextQty = new Decimal(row.available_qty).plus(delta);
     if (nextQty.lt(0)) {
@@ -106,21 +126,26 @@ export const inventoryHandlers = [
       target.updated_at = new Date().toISOString();
 
       // Auto-resolve or create alerts
-      const openAlert = draft.alerts.find(
+      const openAlerts = draft.alerts.filter(
         (a) =>
           a.warehouse_id === target.warehouse_id &&
           a.product.id === target.product_id &&
           !a.is_resolved &&
           (a.alert_type === 'LOW_STOCK' || a.alert_type === 'OUT_OF_STOCK'),
       );
-      if (target.status === 'AVAILABLE' && openAlert) {
-        openAlert.is_resolved = true;
-        openAlert.resolved_at = new Date().toISOString();
+      if (target.status === 'AVAILABLE' && openAlerts.length > 0) {
+        const resolvedAt = new Date().toISOString();
+        for (const alert of openAlerts) {
+          alert.is_resolved = true;
+          alert.resolved_at = resolvedAt;
+        }
       } else if (target.status !== 'AVAILABLE') {
         const nextType: AlertType = target.status === 'OUT_OF_STOCK' ? 'OUT_OF_STOCK' : 'LOW_STOCK';
-        if (openAlert) {
-          openAlert.alert_type = nextType;
-          openAlert.message = `${target.product.name_fr}: ${target.available_qty} restants (seuil ${target.min_threshold})`;
+        if (openAlerts.length > 0) {
+          for (const alert of openAlerts) {
+            alert.alert_type = nextType;
+            alert.message = `${target.product.name_fr}: ${target.available_qty} restants (seuil ${target.min_threshold})`;
+          }
         } else {
           draft.alerts.push({
             id: crypto.randomUUID(),
@@ -200,7 +225,8 @@ export const inventoryHandlers = [
             const exists = draft.transfers.some(
               (tr) =>
                 tr.dest_warehouse.id === wh.id &&
-                tr.status === 'REQUESTED' &&
+                tr.transfer_type === 'RDC_TO_LOCAL' &&
+                ACTIVE_REPLENISHMENT_STATUSES.has(tr.status) &&
                 tr.items.some((i) => i.product.id === inv.product_id),
             );
             if (!exists) {
@@ -232,7 +258,56 @@ export const inventoryHandlers = [
               }
             }
           } else if (wh?.type === 'REGIONAL_DC') {
-            supplyRequestsCreated += 0;
+            const product = draft.products.find((p) => p.id === inv.product_id && p.is_active);
+            const supplier = product?.supplier
+              ? draft.users.find(
+                  (u) =>
+                    u.id === product.supplier?.id &&
+                    u.role === 'SUPPLIER' &&
+                    u.is_active &&
+                    u.supplier_profile?.is_verified,
+                )
+              : undefined;
+            if (!product?.supplier || !supplier?.supplier_profile) continue;
+
+            const exists = draft.supplyRequests.some(
+              (supply) =>
+                supply.dest_warehouse.id === wh.id &&
+                supply.product.id === inv.product_id &&
+                ACTIVE_REPLENISHMENT_STATUSES.has(supply.status),
+            );
+            if (!exists) {
+              draft.supplyRequests.push({
+                id: crypto.randomUUID(),
+                request_number: `SUP-${String(draft.nextSupplySeq).padStart(6, '0')}`,
+                origin: 'AUTO_REPLENISHMENT',
+                status: 'REQUESTED',
+                product: {
+                  id: product.id,
+                  name_fr: product.name_fr,
+                  unit_type: product.unit_type,
+                },
+                supplier: {
+                  id: supplier.id,
+                  farm_name_fr: supplier.supplier_profile.farm_name_fr,
+                },
+                dest_warehouse: { id: wh.id, code: wh.code, name_fr: wh.name_fr },
+                qty_requested: inv.reorder_qty,
+                qty_received: null,
+                quality_approved: null,
+                qa_note: null,
+                harvested_at: null,
+                delivery_info: null,
+                quality_photo_url: null,
+                supplier_invoice_url: null,
+                created_at: new Date().toISOString(),
+                approved_at: null,
+                shipped_at: null,
+                received_at: null,
+              });
+              draft.nextSupplySeq += 1;
+              supplyRequestsCreated += 1;
+            }
           }
         }
       }

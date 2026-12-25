@@ -1,6 +1,6 @@
 import Decimal from 'decimal.js';
 import { HttpResponse, http } from 'msw';
-import type { CartItem, PutCartItemRequest } from '@/api/types';
+import type { CartItem, CreateAddressRequest, PutCartItemRequest } from '@/api/types';
 import { validateQuantity } from '@/lib/quantity';
 import { buildCatalogProduct } from '@/mocks/handlers/catalog';
 import { getDb, updateDb } from '@/mocks/db';
@@ -149,6 +149,54 @@ export const addressHandlers = [
     if (customer.error) return customer.error;
     const items = getDb().addresses.filter((address) => address.customer_id === customer.user.id);
     return jsonOk(items.map(({ customer_id: _customerId, ...address }) => address));
+  }),
+
+  http.post('*/api/v1/addresses', async ({ request }) => {
+    const customer = getCustomer(request);
+    if (customer.error) return customer.error;
+
+    let body: CreateAddressRequest;
+    try {
+      body = (await request.json()) as CreateAddressRequest;
+    } catch {
+      return jsonError(400, 'BAD_REQUEST', 'Invalid JSON body');
+    }
+
+    const label = body.label?.trim();
+    const addressText = body.address?.trim();
+    const phone = body.phone?.trim();
+    if (
+      !label ||
+      !addressText ||
+      !phone ||
+      !Number.isInteger(body.wilaya_code) ||
+      !getDb().wilayas.some((wilaya) => wilaya.code === body.wilaya_code)
+    ) {
+      return jsonError(422, 'VALIDATION_ERROR', 'Address fields are invalid');
+    }
+
+    const address = {
+      id: crypto.randomUUID(),
+      customer_id: customer.user.id,
+      label,
+      wilaya_code: body.wilaya_code,
+      address: addressText,
+      phone,
+      is_default: Boolean(body.is_default),
+      created_at: new Date().toISOString(),
+    };
+
+    updateDb((draft) => {
+      if (address.is_default) {
+        for (const existing of draft.addresses) {
+          if (existing.customer_id === customer.user.id) existing.is_default = false;
+        }
+      }
+      draft.addresses.push(address);
+    });
+
+    const { customer_id: _customerId, ...response } = address;
+    return jsonOk(response, 201);
   }),
 ];
 

@@ -176,7 +176,13 @@ export function ProductDetailPage() {
         <div className="surface-card overflow-hidden p-4">
           <div className="relative aspect-[4/3] w-full overflow-hidden rounded-card-compact bg-cream">
             {product.image_url ? (
-              <img src={product.image_url} alt={title} className="h-full w-full object-cover" />
+              <img
+                src={product.image_url}
+                width={800}
+                height={600}
+                alt={title}
+                className="h-full w-full object-cover"
+              />
             ) : (
               <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-cream to-olive/10 text-olive/70">
                 <Sprout className="h-16 w-16" strokeWidth={1.4} />
@@ -318,18 +324,37 @@ export function ProductDetailPage() {
       </Modal>
 
       {/* Alternatives (s13a) when UNAVAILABLE */}
-      {product.availability === 'UNAVAILABLE' &&
-        hasFeature('s13a') &&
-        (alternativesQuery.data?.items.length ?? 0) > 0 && (
-          <section className="space-y-4">
-            <h2 className="text-lg font-bold text-charcoal">{t('storefront.alternativesTitle')}</h2>
+      {product.availability === 'UNAVAILABLE' && hasFeature('s13a') && (
+        <section className="space-y-4">
+          <h2 className="text-lg font-bold text-charcoal">{t('storefront.alternativesTitle')}</h2>
+          {alternativesQuery.isLoading ? (
+            <div role="status" aria-label={t('storefront.alternativesLoading')}>
+              <span className="sr-only">{t('storefront.alternativesLoading')}</span>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {Array.from({ length: 2 }).map((_, index) => (
+                  <Skeleton key={index} className="h-64 w-full rounded-card" />
+                ))}
+              </div>
+            </div>
+          ) : alternativesQuery.isError ? (
+            <ErrorBanner
+              message={translateApiError(alternativesQuery.error)}
+              requestId={
+                isApiClientError(alternativesQuery.error) ? alternativesQuery.error.requestId : null
+              }
+              onRetry={() => void alternativesQuery.refetch()}
+            />
+          ) : (alternativesQuery.data?.items.length ?? 0) > 0 ? (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {alternativesQuery.data?.items.map((alt) => (
                 <ProductCard key={alt.id} product={alt} />
               ))}
             </div>
-          </section>
-        )}
+          ) : (
+            <p className="text-sm text-charcoal/70">{t('storefront.alternativesEmpty')}</p>
+          )}
+        </section>
+      )}
     </div>
   );
 }

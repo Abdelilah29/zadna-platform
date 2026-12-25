@@ -9,6 +9,7 @@ import { login } from '@/api/auth';
 import { isApiClientError, translateApiError } from '@/api/errors';
 import { getHomePathForRole, MOBILE_APP_DEMO_EMAIL, useAuthStore } from '@/features/auth/authStore';
 import { Ltr } from '@/components/ui/Ltr';
+import { BrandLogo } from '@/components/ui/BrandLogo';
 import { env } from '@/lib/env';
 import { resetDemoData } from '@/mocks/db';
 import type { SupportedLang } from '@/lib/format';
@@ -89,9 +90,15 @@ export function LoginPage() {
   };
 
   return (
-    <div className="relative flex min-h-screen flex-col justify-center bg-cream px-4 py-10">
+    <main
+      id="main-content"
+      tabIndex={-1}
+      className="relative flex min-h-screen flex-col justify-center bg-cream px-4 py-10"
+    >
       <img
-        src="/heritage/zellij.svg"
+        src="/heritage/Rosace géométrique.png"
+        width={1024}
+        height={1024}
         alt=""
         aria-hidden="true"
         className="heritage-layer heritage-mirror fixed end-0 top-0 h-72 w-72"
@@ -99,15 +106,8 @@ export function LoginPage() {
 
       <div className="relative z-10 mx-auto w-full max-w-md space-y-5">
         <div className="flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-2.5">
-            <img
-              src="/icons/zadna-mark.svg"
-              alt="ZADNA"
-              className="h-9 w-9 rounded-btn border border-olive/10"
-            />
-            <span className="font-sora text-base font-bold text-olive">
-              <Ltr>ZADNA</Ltr> <span className="font-arabic">| زادنا</span>
-            </span>
+          <Link to="/" className="flex items-center">
+            <BrandLogo variant="wordmark" className="h-12 w-24 sm:w-32" alt="ZADNA | زادنا" />
           </Link>
 
           <button
@@ -249,6 +249,6 @@ export function LoginPage() {
           </div>
         )}
       </div>
-    </div>
+    </main>
   );
 }

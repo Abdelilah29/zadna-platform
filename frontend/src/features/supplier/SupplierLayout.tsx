@@ -16,6 +16,9 @@ import {
 } from 'lucide-react';
 import { useAuthStore } from '@/features/auth/authStore';
 import { Ltr } from '@/components/ui/Ltr';
+import { BrandLogo } from '@/components/ui/BrandLogo';
+import { NotificationCenter } from '@/components/ui/NotificationCenter';
+import { HeritageBackground } from '@/components/ui/HeritageBackground';
 import { cn } from '@/lib/cn';
 import { hasFeature } from '@/lib/env';
 import type { SupportedLang } from '@/lib/format';
@@ -32,8 +35,8 @@ export function SupplierLayout() {
   const isVerified = Boolean(profile?.is_verified);
   const farmName =
     lang === 'ar'
-      ? (profile?.farm_name_ar || profile?.farm_name_fr || user?.full_name || '')
-      : (profile?.farm_name_fr || profile?.farm_name_ar || user?.full_name || '');
+      ? profile?.farm_name_ar || profile?.farm_name_fr || user?.full_name || ''
+      : profile?.farm_name_fr || profile?.farm_name_ar || user?.full_name || '';
 
   const navItems = [
     {
@@ -85,8 +88,7 @@ export function SupplierLayout() {
     <div className="flex h-full flex-col bg-olive text-cream">
       <div className="flex items-center justify-between gap-2 border-b border-cream/15 px-5 py-5">
         <div className="flex items-center gap-2.5 min-w-0">
-          <img
-            src="/icons/zadna-mark.svg"
+          <BrandLogo
             alt="ZADNA"
             className="h-9 w-9 shrink-0 rounded-btn bg-cream/95 p-0.5"
           />
@@ -118,9 +120,7 @@ export function SupplierLayout() {
             ) : (
               <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber" strokeWidth={2} />
             )}
-            <span>
-              {isVerified ? t('supplier.verifiedBadge') : t('supplier.unverifiedBadge')}
-            </span>
+            <span>{isVerified ? t('supplier.verifiedBadge') : t('supplier.unverifiedBadge')}</span>
           </div>
         </div>
       </div>
@@ -148,6 +148,7 @@ export function SupplierLayout() {
       </nav>
 
       <div className="relative overflow-hidden border-t border-cream/15 p-3">
+        <HeritageBackground motif="olive-branch" className="absolute -bottom-5 end-1 h-20 w-20" />
         <button
           type="button"
           onClick={handleLogout}
@@ -207,12 +208,11 @@ export function SupplierLayout() {
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            <NotificationCenter />
             <span
               className={cn(
                 'hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold text-charcoal sm:inline-flex',
-                isVerified
-                  ? 'border-green/30 bg-green/15'
-                  : 'border-amber/35 bg-amber/15',
+                isVerified ? 'border-green/30 bg-green/15' : 'border-amber/35 bg-amber/15',
               )}
             >
               {isVerified ? (
@@ -236,16 +236,17 @@ export function SupplierLayout() {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-7xl flex-1 space-y-6 px-4 py-6 sm:px-6">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="mx-auto w-full max-w-7xl flex-1 space-y-6 px-4 py-6 sm:px-6"
+        >
           {!isVerified && (
             <div
               role="status"
               className="flex items-start gap-3 rounded-card-compact border border-amber/40 bg-amber/15 p-4 text-charcoal"
             >
-              <AlertTriangle
-                className="mt-0.5 h-5 w-5 shrink-0 text-amber"
-                strokeWidth={1.75}
-              />
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber" strokeWidth={1.75} />
               <div className="min-w-0">
                 <p className="text-sm font-bold text-charcoal">
                   {t('supplier.unverifiedBannerTitle')}

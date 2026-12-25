@@ -14,6 +14,7 @@ import '@/design/globals.css';
 
 import { AppProviders } from '@/app/providers';
 import { router } from '@/app/router';
+import { SkipLink } from '@/components/ui/SkipLink';
 import { env } from '@/lib/env';
 
 async function bootstrap() {
@@ -30,6 +31,7 @@ async function bootstrap() {
   createRoot(rootElement).render(
     <StrictMode>
       <AppProviders>
+        <SkipLink />
         <RouterProvider router={router} />
       </AppProviders>
     </StrictMode>,

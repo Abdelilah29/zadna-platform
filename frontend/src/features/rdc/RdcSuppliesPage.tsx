@@ -2,7 +2,7 @@ import { useState } from 'react';
 import Decimal from 'decimal.js';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { CheckCircle2, PackageCheck, XCircle } from 'lucide-react';
+import { CheckCircle2, ChevronLeft, ChevronRight, PackageCheck, XCircle } from 'lucide-react';
 import {
   approveRdcSupply,
   getRdcSupplies,
@@ -28,7 +28,9 @@ const STATUS_TABS: Array<'' | SupplyStatus> = [
   'IN_TRANSIT',
   'RECEIVED',
   'REJECTED',
+  'CANCELLED',
 ];
+const PAGE_SIZE = 20;
 
 export function RdcSuppliesPage() {
   const { t } = useTranslation();
@@ -36,6 +38,7 @@ export function RdcSuppliesPage() {
   const pushToast = useToastStore((s) => s.push);
 
   const [statusFilter, setStatusFilter] = useState<'' | SupplyStatus>('');
+  const [page, setPage] = useState(1);
   const [qaTarget, setQaTarget] = useState<SupplyRequest | null>(null);
   const [qtyReceived, setQtyReceived] = useState('');
   const [qualityApproved, setQualityApproved] = useState(true);
@@ -44,10 +47,17 @@ export function RdcSuppliesPage() {
 
   const [rejectTarget, setRejectTarget] = useState<SupplyRequest | null>(null);
   const [rejectReason, setRejectReason] = useState('');
+  const [qaError, setQaError] = useState<string | null>(null);
+  const [rejectError, setRejectError] = useState<string | null>(null);
 
   const suppliesQuery = useQuery({
-    queryKey: queryKeys.rdcSupplies({ status: statusFilter || undefined }),
-    queryFn: () => getRdcSupplies({ status: statusFilter || undefined }),
+    queryKey: queryKeys.rdcSupplies({
+      status: statusFilter || undefined,
+      page,
+      page_size: PAGE_SIZE,
+    }),
+    queryFn: () =>
+      getRdcSupplies({ status: statusFilter || undefined, page, page_size: PAGE_SIZE }),
   });
 
   const invalidate = async () => {
@@ -73,13 +83,13 @@ export function RdcSuppliesPage() {
   });
 
   const rejectMutation = useMutation({
-    mutationFn: (input: { id: string; reason: string }) =>
-      rejectRdcSupply(input.id, input.reason),
+    mutationFn: (input: { id: string; reason: string }) => rejectRdcSupply(input.id, input.reason),
     onSuccess: async () => {
       await invalidate();
       pushToast({ tone: 'info', title: t('rdc.supplyUpdated') });
       setRejectTarget(null);
       setRejectReason('');
+      setRejectError(null);
     },
     onError: (err) => {
       pushToast({
@@ -102,6 +112,7 @@ export function RdcSuppliesPage() {
       await invalidate();
       pushToast({ tone: 'success', title: t('rdc.supplyUpdated') });
       setQaTarget(null);
+      setQaError(null);
     },
     onError: (err) => {
       pushToast({
@@ -125,6 +136,53 @@ export function RdcSuppliesPage() {
   })();
 
   const supplies = suppliesQuery.data?.items ?? [];
+  const pageCount = Math.ceil((suppliesQuery.data?.total ?? 0) / PAGE_SIZE);
+
+  const submitReceive = () => {
+    if (!qaTarget) return;
+    let quantity: Decimal;
+    try {
+      quantity = new Decimal(qtyReceived.trim());
+    } catch {
+      setQaError(t('supplier.supplyQtyInvalid'));
+      return;
+    }
+    if (
+      !quantity.isFinite() ||
+      quantity.lt(0) ||
+      (qaTarget.product.unit_type === 'UNIT' && !quantity.isInteger()) ||
+      (qaTarget.product.unit_type === 'WEIGHT_KG' && quantity.decimalPlaces() > 3)
+    ) {
+      setQaError(t('supplier.supplyQtyInvalid'));
+      return;
+    }
+    if (!qualityApproved && !qaNote.trim()) {
+      setQaError(t('rdc.rejectReasonRequired'));
+      return;
+    }
+    if (photoUrl.trim()) {
+      try {
+        const parsedUrl = new URL(photoUrl);
+        if (!['http:', 'https:'].includes(parsedUrl.protocol))
+          throw new Error('Unsupported protocol');
+      } catch {
+        setQaError(t('rdc.photoUrlInvalid'));
+        return;
+      }
+    }
+    setQaError(null);
+    receiveMutation.mutate({ id: qaTarget.id });
+  };
+
+  const submitReject = () => {
+    if (!rejectTarget) return;
+    if (!rejectReason.trim()) {
+      setRejectError(t('rdc.rejectReasonRequired'));
+      return;
+    }
+    setRejectError(null);
+    rejectMutation.mutate({ id: rejectTarget.id, reason: rejectReason.trim() });
+  };
 
   return (
     <div className="space-y-5">
@@ -138,7 +196,10 @@ export function RdcSuppliesPage() {
           <button
             key={tab || 'all'}
             type="button"
-            onClick={() => setStatusFilter(tab)}
+            onClick={() => {
+              setStatusFilter(tab);
+              setPage(1);
+            }}
             className={cn(
               'min-h-[36px] rounded-full border px-3.5 py-1 text-xs font-semibold transition',
               statusFilter === tab
@@ -220,7 +281,7 @@ export function RdcSuppliesPage() {
                     </Button>
                   </>
                 )}
-                {(sr.status === 'APPROVED' || sr.status === 'IN_TRANSIT') && (
+                {sr.status === 'IN_TRANSIT' && (
                   <Button
                     variant="primary"
                     size="sm"
@@ -231,6 +292,7 @@ export function RdcSuppliesPage() {
                       setQualityApproved(true);
                       setQaNote('');
                       setPhotoUrl('');
+                      setQaError(null);
                     }}
                   >
                     {t('rdc.receiveQa')}
@@ -239,6 +301,36 @@ export function RdcSuppliesPage() {
               </div>
             </article>
           ))}
+        </div>
+      )}
+
+      {pageCount > 1 && (
+        <div className="flex items-center justify-between rounded-card-compact border border-olive/10 bg-white px-4 py-2.5 text-xs text-charcoal/80">
+          <span>
+            <Ltr>
+              {page} / {pageCount} ({suppliesQuery.data?.total ?? 0})
+            </Ltr>
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={page <= 1}
+              onClick={() => setPage((current) => current - 1)}
+              aria-label="Previous page"
+              className="flex h-8 w-8 items-center justify-center rounded-btn border border-olive/15 text-olive hover:border-olive/40 disabled:opacity-40"
+            >
+              <ChevronLeft className="h-4 w-4 rtl:rotate-180" strokeWidth={1.75} />
+            </button>
+            <button
+              type="button"
+              disabled={page >= pageCount}
+              onClick={() => setPage((current) => current + 1)}
+              aria-label="Next page"
+              className="flex h-8 w-8 items-center justify-center rounded-btn border border-olive/15 text-olive hover:border-olive/40 disabled:opacity-40"
+            >
+              <ChevronRight className="h-4 w-4 rtl:rotate-180" strokeWidth={1.75} />
+            </button>
+          </div>
         </div>
       )}
 
@@ -253,17 +345,14 @@ export function RdcSuppliesPage() {
             <Button variant="secondary" onClick={() => setQaTarget(null)}>
               {t('rdc.cancel')}
             </Button>
-            <Button
-              variant="primary"
-              loading={receiveMutation.isPending}
-              onClick={() => qaTarget && receiveMutation.mutate({ id: qaTarget.id })}
-            >
+            <Button variant="primary" loading={receiveMutation.isPending} onClick={submitReceive}>
               {t('rdc.confirmReceive')}
             </Button>
           </div>
         }
       >
         <div className="space-y-4">
+          {qaError && <ErrorBanner message={qaError} />}
           <div className="rounded-btn border border-olive/15 bg-cream/60 p-3 text-xs text-charcoal/80">
             {t('rdc.qaNote')}
           </div>
@@ -337,16 +426,14 @@ export function RdcSuppliesPage() {
             <Button
               variant="destructive"
               loading={rejectMutation.isPending}
-              onClick={() =>
-                rejectTarget &&
-                rejectMutation.mutate({ id: rejectTarget.id, reason: rejectReason })
-              }
+              onClick={() => submitReject()}
             >
               {t('rdc.confirmReject')}
             </Button>
           </div>
         }
       >
+        {rejectError && <ErrorBanner message={rejectError} />}
         <label className="block text-xs font-semibold">{t('rdc.rejectReason')}</label>
         <textarea
           rows={3}

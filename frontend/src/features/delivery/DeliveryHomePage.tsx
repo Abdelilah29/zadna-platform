@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
@@ -32,28 +32,81 @@ import { Ltr } from '@/components/ui/Ltr';
 import { useToastStore } from '@/components/ui/toastStore';
 import { formatDzd, type SupportedLang } from '@/lib/format';
 import { cn } from '@/lib/cn';
-import type { AssignedDelivery } from '@/api/types';
+import type { AssignedDelivery, DeliverySummary } from '@/api/types';
 
 const CACHE_KEY = 'zadna_delivery_cached_list_v1';
+const SUMMARY_CACHE_KEY = 'zadna_delivery_summary_cache_v1';
 const QUEUE_KEY = 'zadna_delivery_offline_queue_v1';
 
 type QueuedAction =
+  | { id: string; type: 'start'; orderId: string; createdAt: string }
+  | { id: string; type: 'fail'; orderId: string; reason: string; createdAt: string };
+
+type QueuedActionInput =
   | { type: 'start'; orderId: string; createdAt: string }
   | { type: 'fail'; orderId: string; reason: string; createdAt: string };
 
-function readCache(): AssignedDelivery[] {
+function storageKey(prefix: string, agentId: string) {
+  return `${prefix}:${encodeURIComponent(agentId)}`;
+}
+
+function readCache(key: string): AssignedDelivery[] {
   try {
-    const raw = localStorage.getItem(CACHE_KEY);
+    const raw = localStorage.getItem(key);
     return raw ? (JSON.parse(raw) as AssignedDelivery[]) : [];
   } catch {
     return [];
   }
 }
 
-function readQueue(): QueuedAction[] {
+function readSummaryCache(key: string): DeliverySummary | undefined {
   try {
-    const raw = localStorage.getItem(QUEUE_KEY);
-    return raw ? (JSON.parse(raw) as QueuedAction[]) : [];
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as DeliverySummary) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function readQueue(key: string): QueuedAction[] {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const actions: QueuedAction[] = [];
+    for (const entry of parsed) {
+      if (
+        !entry ||
+        typeof entry !== 'object' ||
+        !('orderId' in entry) ||
+        typeof entry.orderId !== 'string' ||
+        !('createdAt' in entry) ||
+        typeof entry.createdAt !== 'string'
+      ) {
+        continue;
+      }
+      const id = 'id' in entry && typeof entry.id === 'string' ? entry.id : crypto.randomUUID();
+      if ('type' in entry && entry.type === 'start') {
+        actions.push({ id, type: 'start', orderId: entry.orderId, createdAt: entry.createdAt });
+        continue;
+      }
+      if (
+        'type' in entry &&
+        entry.type === 'fail' &&
+        'reason' in entry &&
+        typeof entry.reason === 'string'
+      ) {
+        actions.push({
+          id,
+          type: 'fail',
+          orderId: entry.orderId,
+          reason: entry.reason,
+          createdAt: entry.createdAt,
+        });
+      }
+    }
+    return actions;
   } catch {
     return [];
   }
@@ -64,13 +117,29 @@ export function DeliveryHomePage() {
   const queryClient = useQueryClient();
   const pushToast = useToastStore((s) => s.push);
   const user = useAuthStore((s) => s.user);
+  const agentId = user?.id ?? 'anonymous';
+  const cacheStorageKey = storageKey(CACHE_KEY, agentId);
+  const summaryStorageKey = storageKey(SUMMARY_CACHE_KEY, agentId);
+  const queueStorageKey = storageKey(QUEUE_KEY, agentId);
+  const assignedQueryKey = useMemo(
+    () => [...queryKeys.deliveriesAssigned, agentId] as const,
+    [agentId],
+  );
+  const summaryQueryKey = useMemo(
+    () => [...queryKeys.deliveriesSummary, agentId] as const,
+    [agentId],
+  );
   const lang: SupportedLang = i18n.language.toLowerCase().startsWith('ar') ? 'ar' : 'fr';
 
-  const [online, setOnline] = useState(
-    typeof navigator === 'undefined' ? true : navigator.onLine,
-  );
+  const [online, setOnline] = useState(typeof navigator === 'undefined' ? true : navigator.onLine);
   const [isAvailable, setIsAvailable] = useState(Boolean(user?.is_available ?? true));
-  const [queue, setQueue] = useState<QueuedAction[]>(() => readQueue());
+  const [queueAgentId, setQueueAgentId] = useState(agentId);
+  const [queue, setQueue] = useState<QueuedAction[]>(() => readQueue(queueStorageKey));
+  const activeQueue = useMemo(
+    () => (queueAgentId === agentId ? queue : []),
+    [queueAgentId, agentId, queue],
+  );
+  const syncingQueue = useRef(false);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
 
   // Confirm modal state
@@ -105,14 +174,20 @@ export function DeliveryHomePage() {
     return () => window.clearTimeout(timer);
   }, [cooldownSec]);
 
+  useEffect(() => {
+    if (queueAgentId === agentId) return;
+    setQueueAgentId(agentId);
+    setQueue(readQueue(queueStorageKey));
+  }, [agentId, queueAgentId, queueStorageKey]);
+
   const assignedQuery = useQuery({
-    queryKey: queryKeys.deliveriesAssigned,
+    queryKey: assignedQueryKey,
     queryFn: async () => {
       const data = await getAssignedDeliveries();
       try {
-        localStorage.setItem(CACHE_KEY, JSON.stringify(data));
+        localStorage.setItem(cacheStorageKey, JSON.stringify(data));
       } catch {
-        // ignore storage quota errors
+        pushToast({ tone: 'error', title: t('delivery.offlineCacheFailed') });
       }
       return data;
     },
@@ -120,65 +195,108 @@ export function DeliveryHomePage() {
   });
 
   const summaryQuery = useQuery({
-    queryKey: queryKeys.deliveriesSummary,
-    queryFn: getDeliverySummary,
+    queryKey: summaryQueryKey,
+    queryFn: async () => {
+      const data = await getDeliverySummary();
+      try {
+        localStorage.setItem(summaryStorageKey, JSON.stringify(data));
+      } catch {
+        pushToast({ tone: 'error', title: t('delivery.offlineCacheFailed') });
+      }
+      return data;
+    },
     enabled: online,
   });
 
   // Sync queued start/fail actions when back online
   useEffect(() => {
-    if (!online || queue.length === 0) return;
+    if (!online || activeQueue.length === 0 || queueAgentId !== agentId || syncingQueue.current) {
+      return;
+    }
     let cancelled = false;
     const flush = async () => {
-      const remaining: QueuedAction[] = [];
-      for (const action of queue) {
+      syncingQueue.current = true;
+      let remaining = [...activeQueue];
+      let syncError: unknown = null;
+      for (const action of activeQueue) {
+        if (cancelled) break;
         try {
           if (action.type === 'start') {
             await startDelivery(action.orderId);
           } else {
             await failDelivery(action.orderId, { reason: action.reason });
           }
-        } catch {
-          remaining.push(action);
+        } catch (error) {
+          syncError = error;
+          break;
+        }
+        remaining = remaining.filter((queued) => queued.id !== action.id);
+        try {
+          localStorage.setItem(queueStorageKey, JSON.stringify(remaining));
+        } catch (error) {
+          remaining = [action, ...remaining];
+          syncError = error;
+          break;
         }
       }
-      if (!cancelled) {
-        setQueue(remaining);
-        localStorage.setItem(QUEUE_KEY, JSON.stringify(remaining));
-        await Promise.all([
-          queryClient.invalidateQueries({ queryKey: queryKeys.deliveriesAssigned }),
-          queryClient.invalidateQueries({ queryKey: queryKeys.deliveriesSummary }),
-        ]);
+      syncingQueue.current = false;
+      if (cancelled) return;
+      setQueueAgentId(agentId);
+      setQueue(remaining);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: assignedQueryKey }),
+        queryClient.invalidateQueries({ queryKey: summaryQueryKey }),
+      ]);
+      if (syncError) {
+        pushToast({
+          tone: 'error',
+          title: translateApiError(syncError) || t('delivery.syncFailed'),
+          requestId: isApiClientError(syncError) ? syncError.requestId : null,
+        });
       }
     };
     void flush();
     return () => {
       cancelled = true;
     };
-  }, [online, queue, queryClient]);
+  }, [
+    activeQueue,
+    agentId,
+    assignedQueryKey,
+    online,
+    pushToast,
+    queueAgentId,
+    queueStorageKey,
+    queryClient,
+    summaryQueryKey,
+    t,
+  ]);
 
   const deliveries = useMemo<AssignedDelivery[]>(() => {
     if (online && assignedQuery.data) return assignedQuery.data;
-    return readCache();
-  }, [online, assignedQuery.data]);
+    return readCache(cacheStorageKey);
+  }, [online, assignedQuery.data, cacheStorageKey]);
 
   const selectedOrder = useMemo(
     () => deliveries.find((d) => d.order_id === selectedOrderId) ?? null,
     [deliveries, selectedOrderId],
   );
 
-  const enqueue = (action: QueuedAction) => {
-    const next = [...queue, action];
-    setQueue(next);
+  const enqueue = (action: QueuedActionInput) => {
+    if (activeQueue.some((queued) => queued.orderId === action.orderId)) return;
+    const next: QueuedAction[] = [...activeQueue, { ...action, id: crypto.randomUUID() }];
     try {
-      localStorage.setItem(QUEUE_KEY, JSON.stringify(next));
+      localStorage.setItem(queueStorageKey, JSON.stringify(next));
     } catch {
-      // ignore
+      pushToast({ tone: 'error', title: t('delivery.offlineActionSaveFailed') });
+      return;
     }
+    setQueueAgentId(agentId);
+    setQueue(next);
     pushToast({ tone: 'info', title: t('delivery.syncQueued') });
   };
 
-  const pendingOrderIds = useMemo(() => new Set(queue.map((q) => q.orderId)), [queue]);
+  const pendingOrderIds = useMemo(() => new Set(activeQueue.map((q) => q.orderId)), [activeQueue]);
 
   const availabilityMutation = useMutation({
     mutationFn: updateDeliveryAvailability,
@@ -199,8 +317,8 @@ export function DeliveryHomePage() {
     mutationFn: startDelivery,
     onSuccess: async () => {
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: queryKeys.deliveriesAssigned }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.deliveriesSummary }),
+        queryClient.invalidateQueries({ queryKey: assignedQueryKey }),
+        queryClient.invalidateQueries({ queryKey: summaryQueryKey }),
       ]);
       pushToast({ tone: 'success', title: t('delivery.deliveryStarted') });
     },
@@ -221,8 +339,8 @@ export function DeliveryHomePage() {
       }),
     onSuccess: async () => {
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: queryKeys.deliveriesAssigned }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.deliveriesSummary }),
+        queryClient.invalidateQueries({ queryKey: assignedQueryKey }),
+        queryClient.invalidateQueries({ queryKey: summaryQueryKey }),
         queryClient.invalidateQueries({ queryKey: ['orders'] }),
       ]);
       pushToast({ tone: 'success', title: t('delivery.deliveryConfirmed') });
@@ -258,8 +376,8 @@ export function DeliveryHomePage() {
       failDelivery(input.orderId, { reason: input.reason }),
     onSuccess: async () => {
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: queryKeys.deliveriesAssigned }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.deliveriesSummary }),
+        queryClient.invalidateQueries({ queryKey: assignedQueryKey }),
+        queryClient.invalidateQueries({ queryKey: summaryQueryKey }),
       ]);
       pushToast({ tone: 'info', title: t('delivery.deliveryFailed') });
       setFailTarget(null);
@@ -300,7 +418,7 @@ export function DeliveryHomePage() {
     failMutation.mutate({ orderId: failTarget.order_id, reason: failReason.trim() });
   };
 
-  const summary = summaryQuery.data;
+  const summary = summaryQuery.data ?? readSummaryCache(summaryStorageKey);
 
   return (
     <div className="space-y-4">
@@ -317,12 +435,7 @@ export function DeliveryHomePage() {
       {/* Availability toggle */}
       <div className="surface-card flex items-center justify-between gap-3 p-4">
         <div className="flex items-center gap-2.5">
-          <span
-            className={cn(
-              'h-3 w-3 rounded-full',
-              isAvailable ? 'bg-green' : 'bg-amber',
-            )}
-          />
+          <span className={cn('h-3 w-3 rounded-full', isAvailable ? 'bg-green' : 'bg-amber')} />
           <span className="text-sm font-bold text-charcoal">
             {isAvailable ? t('delivery.available') : t('delivery.unavailable')}
           </span>
@@ -333,9 +446,7 @@ export function DeliveryHomePage() {
           onClick={() => availabilityMutation.mutate(!isAvailable)}
           className={cn(
             'min-h-[48px] rounded-btn px-4 text-xs font-bold transition disabled:opacity-50',
-            isAvailable
-              ? 'border border-olive/25 bg-white text-olive'
-              : 'bg-olive text-cream',
+            isAvailable ? 'border border-olive/25 bg-white text-olive' : 'bg-olive text-cream',
           )}
         >
           {isAvailable ? t('delivery.unavailable') : t('delivery.available')}
@@ -445,6 +556,7 @@ export function DeliveryHomePage() {
               {selectedOrder.status === 'READY' && (
                 <Button
                   variant="primary"
+                  disabled={pendingOrderIds.has(selectedOrder.order_id)}
                   className="min-h-[56px] w-full text-base"
                   icon={<Play className="h-5 w-5" strokeWidth={2} />}
                   loading={startMutation.isPending}
@@ -473,21 +585,26 @@ export function DeliveryHomePage() {
               )}
 
               {selectedOrder.status === 'OUT_FOR_DELIVERY' && !online && (
-                <p className="text-center text-xs text-amber">{t('delivery.confirmNeedsNetwork')}</p>
+                <p className="text-center text-xs text-amber">
+                  {t('delivery.confirmNeedsNetwork')}
+                </p>
               )}
 
-              <Button
-                variant="destructive"
-                className="min-h-[48px] w-full"
-                icon={<XCircle className="h-4 w-4" strokeWidth={1.75} />}
-                onClick={() => {
-                  setFailTarget(selectedOrder);
-                  setFailReason('');
-                  setFailError(null);
-                }}
-              >
-                {t('delivery.reportFailure')}
-              </Button>
+              {selectedOrder.status === 'OUT_FOR_DELIVERY' && (
+                <Button
+                  variant="destructive"
+                  disabled={pendingOrderIds.has(selectedOrder.order_id)}
+                  className="min-h-[48px] w-full"
+                  icon={<XCircle className="h-4 w-4" strokeWidth={1.75} />}
+                  onClick={() => {
+                    setFailTarget(selectedOrder);
+                    setFailReason('');
+                    setFailError(null);
+                  }}
+                >
+                  {t('delivery.reportFailure')}
+                </Button>
+              )}
             </div>
           </article>
         </div>
@@ -556,7 +673,9 @@ export function DeliveryHomePage() {
             <Button
               variant="primary"
               className="min-h-[48px]"
-              disabled={!online || cooldownSec > 0 || codeInput.trim().length !== 6}
+              disabled={
+                !online || cooldownSec > 0 || codeInput.trim().length !== 6 || !cashCollected
+              }
               loading={confirmMutation.isPending}
               icon={<CheckCircle2 className="h-4 w-4" strokeWidth={2} />}
               onClick={() =>
@@ -588,7 +707,7 @@ export function DeliveryHomePage() {
               placeholder={t('delivery.codePlaceholder')}
               className={cn(
                 'mt-1.5 block min-h-[56px] w-full rounded-btn border border-olive/30 bg-white px-4 text-center font-sora text-2xl font-bold tracking-[0.25em] text-charcoal',
-                shake && 'animate-bounce border-terracotta',
+                shake && 'zadna-shake border-terracotta',
               )}
             />
             {cooldownSec > 0 && (

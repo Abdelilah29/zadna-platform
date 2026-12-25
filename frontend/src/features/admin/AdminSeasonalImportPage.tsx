@@ -14,6 +14,7 @@ export function AdminSeasonalImportPage() {
   const { t } = useTranslation();
   const pushToast = useToastStore((s) => s.push);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
   const [report, setReport] = useState<SeasonalImportReport | null>(null);
 
   const importMutation = useMutation({
@@ -60,15 +61,23 @@ export function AdminSeasonalImportPage() {
               accept=".csv,text/csv"
               className="hidden"
               onChange={(e) => {
-                setSelectedFile(e.target.files?.[0] ?? null);
+                const file = e.target.files?.[0] ?? null;
+                if (file && !file.name.toLowerCase().endsWith('.csv')) {
+                  setSelectedFile(null);
+                  setFileError(t('admin.csvOnly'));
+                } else {
+                  setSelectedFile(file);
+                  setFileError(null);
+                }
                 setReport(null);
+                importMutation.reset();
               }}
             />
           </label>
 
           <Button
             variant="primary"
-            disabled={!selectedFile}
+            disabled={!selectedFile || Boolean(fileError)}
             loading={importMutation.isPending}
             onClick={() => {
               if (selectedFile) importMutation.mutate(selectedFile);
@@ -78,6 +87,7 @@ export function AdminSeasonalImportPage() {
           </Button>
         </div>
 
+        {fileError && <ErrorBanner message={fileError} />}
         {importMutation.isError && (
           <ErrorBanner message={translateApiError(importMutation.error)} />
         )}

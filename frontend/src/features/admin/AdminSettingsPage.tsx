@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import Decimal from 'decimal.js';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, Save, Settings } from 'lucide-react';
@@ -32,6 +33,7 @@ export function AdminSettingsPage() {
   const [orderUuid, setOrderUuid] = useState('');
   const [cancelReason, setCancelReason] = useState('');
   const [cancelError, setCancelError] = useState<string | null>(null);
+  const [forceCancelConfirmOpen, setForceCancelConfirmOpen] = useState(false);
 
   // Override transfer form
   const [srcWh, setSrcWh] = useState('');
@@ -65,14 +67,34 @@ export function AdminSettingsPage() {
 
   useEffect(() => {
     const whs = warehousesQuery.data ?? [];
-    if (!srcWh && whs[0]) setSrcWh(whs[0].id);
-    if (!dstWh && whs[1]) setDstWh(whs[1].id);
+    const nextSource =
+      whs.find((warehouse) => warehouse.id === srcWh)?.type === 'REGIONAL_DC'
+        ? srcWh
+        : (whs.find((warehouse) => warehouse.type === 'REGIONAL_DC')?.id ?? '');
+    const nextDestination =
+      whs.find((warehouse) => warehouse.id === dstWh && warehouse.id !== nextSource)?.id ??
+      whs.find((warehouse) => warehouse.id !== nextSource)?.id ??
+      '';
+    if (srcWh !== nextSource) setSrcWh(nextSource);
+    if (dstWh !== nextDestination) setDstWh(nextDestination);
   }, [warehousesQuery.data, srcWh, dstWh]);
 
   useEffect(() => {
     const prods = productsQuery.data?.items ?? [];
     if (!prodId && prods[0]) setProdId(prods[0].id);
   }, [productsQuery.data, prodId]);
+
+  const hoursValid = Number.isInteger(Number(hours)) && Number(hours) >= 1;
+  const discountPctValid =
+    Number.isInteger(Number(discountPct)) && Number(discountPct) >= 1 && Number(discountPct) <= 90;
+  const deliveryFeeValid = Number.isInteger(Number(deliveryFee)) && Number(deliveryFee) >= 0;
+  let quantityValid = false;
+  try {
+    const parsedQuantity = new Decimal(qty);
+    quantityValid = parsedQuantity.isFinite() && parsedQuantity.gt(0);
+  } catch {
+    quantityValid = false;
+  }
 
   const saveSettingsMutation = useMutation({
     mutationFn: () =>
@@ -102,9 +124,11 @@ export function AdminSettingsPage() {
       setOrderUuid('');
       setCancelReason('');
       setCancelError(null);
+      setForceCancelConfirmOpen(false);
     },
     onError: (err) => {
       setCancelError(translateApiError(err));
+      setForceCancelConfirmOpen(false);
       pushToast({
         tone: 'error',
         title: translateApiError(err),
@@ -114,14 +138,16 @@ export function AdminSettingsPage() {
   });
 
   const overrideMutation = useMutation({
-    mutationFn: () =>
-      overrideTransfer({
+    mutationFn: () => {
+      const destination = (warehousesQuery.data ?? []).find((warehouse) => warehouse.id === dstWh);
+      return overrideTransfer({
+        transfer_type: destination?.type === 'REGIONAL_DC' ? 'RDC_TO_RDC' : 'RDC_TO_LOCAL',
         source_warehouse_id: srcWh,
         dest_warehouse_id: dstWh,
-        product_id: prodId,
-        quantity: qty.trim(),
+        items: [{ product_id: prodId, qty_requested: qty.trim() }],
         reason: overrideReason.trim(),
-      }),
+      });
+    },
     onSuccess: async (tr) => {
       await queryClient.invalidateQueries({ queryKey: ['transfers'] });
       pushToast({
@@ -150,7 +176,7 @@ export function AdminSettingsPage() {
       return;
     }
     setCancelError(null);
-    forceCancelMutation.mutate();
+    setForceCancelConfirmOpen(true);
   };
 
   return (
@@ -159,6 +185,25 @@ export function AdminSettingsPage() {
         <h1 className="text-2xl font-bold text-charcoal">{t('governance.settingsTitle')}</h1>
         <p className="mt-1 text-sm text-charcoal/70">{t('governance.settingsSubtitle')}</p>
       </div>
+
+      {settingsQuery.isError && (
+        <ErrorBanner
+          message={translateApiError(settingsQuery.error)}
+          onRetry={() => void settingsQuery.refetch()}
+        />
+      )}
+      {warehousesQuery.isError && (
+        <ErrorBanner
+          message={translateApiError(warehousesQuery.error)}
+          onRetry={() => void warehousesQuery.refetch()}
+        />
+      )}
+      {productsQuery.isError && (
+        <ErrorBanner
+          message={translateApiError(productsQuery.error)}
+          onRetry={() => void productsQuery.refetch()}
+        />
+      )}
 
       {/* System Settings */}
       <section className="surface-card space-y-4 p-6">
@@ -169,40 +214,87 @@ export function AdminSettingsPage() {
 
         <div className="grid gap-4 sm:grid-cols-3">
           <div>
-            <label className="block text-xs font-semibold">{t('governance.antigaspiHours')}</label>
+            <label
+              htmlFor="antigaspi-hours"
+              className="block text-xs font-semibold"
+            >
+              {t('governance.antigaspiHours')}
+            </label>
             <input
+              id="antigaspi-hours"
+              name="antigaspi_hours"
               type="number"
               dir="ltr"
               min={1}
+              step={1}
+              required
+              autoComplete="off"
               value={hours}
               onChange={(e) => setHours(e.target.value)}
+              aria-invalid={!hoursValid}
+              aria-describedby={!hoursValid ? 'antigaspi-hours-error' : undefined}
               className="mt-1 block w-full rounded-btn border border-olive/20 px-3 py-2 text-sm"
             />
+            {!hoursValid && (
+              <p id="antigaspi-hours-error" role="alert" className="mt-1 text-xs text-terracotta">
+                {t('governance.hoursInvalid')}
+              </p>
+            )}
           </div>
           <div>
-            <label className="block text-xs font-semibold">
+            <label htmlFor="antigaspi-discount" className="block text-xs font-semibold">
               {t('governance.antigaspiDiscountPct')}
             </label>
             <input
+              id="antigaspi-discount"
+              name="antigaspi_discount_pct"
               type="number"
               dir="ltr"
               min={1}
               max={90}
+              step={1}
+              required
+              autoComplete="off"
               value={discountPct}
               onChange={(e) => setDiscountPct(e.target.value)}
+              aria-invalid={!discountPctValid}
+              aria-describedby={!discountPctValid ? 'antigaspi-discount-error' : undefined}
               className="mt-1 block w-full rounded-btn border border-olive/20 px-3 py-2 text-sm"
             />
+            {!discountPctValid && (
+              <p
+                id="antigaspi-discount-error"
+                role="alert"
+                className="mt-1 text-xs text-terracotta"
+              >
+                {t('governance.discountInvalid')}
+              </p>
+            )}
           </div>
           <div>
-            <label className="block text-xs font-semibold">{t('governance.deliveryFeeDzd')}</label>
+            <label htmlFor="delivery-fee" className="block text-xs font-semibold">
+              {t('governance.deliveryFeeDzd')}
+            </label>
             <input
+              id="delivery-fee"
+              name="delivery_fee_dzd"
               type="number"
               dir="ltr"
               min={0}
+              step={1}
+              required
+              autoComplete="off"
               value={deliveryFee}
               onChange={(e) => setDeliveryFee(e.target.value)}
+              aria-invalid={!deliveryFeeValid}
+              aria-describedby={!deliveryFeeValid ? 'delivery-fee-error' : undefined}
               className="mt-1 block w-full rounded-btn border border-olive/20 px-3 py-2 text-sm"
             />
+            {!deliveryFeeValid && (
+              <p id="delivery-fee-error" role="alert" className="mt-1 text-xs text-terracotta">
+                {t('governance.quantityInvalid')}
+              </p>
+            )}
           </div>
         </div>
 
@@ -211,7 +303,16 @@ export function AdminSettingsPage() {
             variant="primary"
             icon={<Save className="h-4 w-4" strokeWidth={1.75} />}
             loading={saveSettingsMutation.isPending}
-            onClick={() => saveSettingsMutation.mutate()}
+            disabled={
+              settingsQuery.isLoading ||
+              settingsQuery.isError ||
+              saveSettingsMutation.isPending
+            }
+            onClick={() => {
+              if (hoursValid && discountPctValid && deliveryFeeValid) {
+                saveSettingsMutation.mutate();
+              }
+            }}
           >
             {t('governance.saveSettings')}
           </Button>
@@ -223,27 +324,51 @@ export function AdminSettingsPage() {
         <section className="surface-card space-y-4 border-terracotta/25 p-6">
           <div className="flex items-center gap-2 border-b border-terracotta/15 pb-3">
             <AlertTriangle className="h-5 w-5 text-terracotta" strokeWidth={1.75} />
-            <h2 className="text-base font-bold text-charcoal">{t('governance.forceCancelTitle')}</h2>
+            <h2 className="text-base font-bold text-charcoal">
+              {t('governance.forceCancelTitle')}
+            </h2>
           </div>
           <p className="text-xs text-charcoal/75">{t('governance.forceCancelHint')}</p>
-          {cancelError && <ErrorBanner message={cancelError} />}
+          {cancelError && (
+            <div id="force-cancel-error">
+              <ErrorBanner message={cancelError} />
+            </div>
+          )}
           <div>
-            <label className="block text-xs font-semibold">{t('governance.orderUuid')}</label>
+            <label htmlFor="force-cancel-order" className="block text-xs font-semibold">
+              {t('governance.orderUuid')}
+            </label>
             <input
+              id="force-cancel-order"
+              name="order_uuid"
               type="text"
               dir="ltr"
+              autoComplete="off"
+              spellCheck={false}
               value={orderUuid}
-              onChange={(e) => setOrderUuid(e.target.value)}
-              placeholder="00000000-0000-4000-8000-000000000000"
+              onChange={(event) => {
+                setOrderUuid(event.target.value);
+                if (cancelError) setCancelError(null);
+              }}
+              aria-invalid={Boolean(cancelError)}
+              aria-describedby={cancelError ? 'force-cancel-error' : undefined}
               className="mt-1 block w-full rounded-btn border border-terracotta/30 px-3 py-2 font-mono text-xs"
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold">{t('governance.cancelReason')}</label>
+            <label htmlFor="force-cancel-reason" className="block text-xs font-semibold">
+              {t('governance.cancelReason')}
+            </label>
             <textarea
+              id="force-cancel-reason"
+              name="cancel_reason"
               rows={2}
+              autoComplete="off"
               value={cancelReason}
-              onChange={(e) => setCancelReason(e.target.value)}
+              onChange={(event) => {
+                setCancelReason(event.target.value);
+                if (cancelError) setCancelError(null);
+              }}
               className="mt-1 block w-full rounded-btn border border-terracotta/30 px-3 py-2 text-sm"
             />
           </div>
@@ -265,38 +390,54 @@ export function AdminSettingsPage() {
           <p className="text-xs text-charcoal/75">{t('governance.overrideHint')}</p>
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-semibold">{t('governance.sourceWarehouse')}</label>
+              <label htmlFor="override-source" className="block text-xs font-semibold">
+                {t('governance.sourceWarehouse')}
+              </label>
               <select
+                id="override-source"
+                name="source_warehouse_id"
                 value={srcWh}
                 onChange={(e) => setSrcWh(e.target.value)}
                 className="mt-1 block w-full rounded-btn border border-olive/20 bg-white px-3 py-2 text-xs"
               >
-                {(warehousesQuery.data ?? []).map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.code} — {w.name_fr}
-                  </option>
-                ))}
+                {(warehousesQuery.data ?? [])
+                  .filter((warehouse) => warehouse.type === 'REGIONAL_DC')
+                  .map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.code} — {w.name_fr}
+                    </option>
+                  ))}
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold">{t('governance.destWarehouse')}</label>
+              <label htmlFor="override-destination" className="block text-xs font-semibold">
+                {t('governance.destWarehouse')}
+              </label>
               <select
+                id="override-destination"
+                name="dest_warehouse_id"
                 value={dstWh}
                 onChange={(e) => setDstWh(e.target.value)}
                 className="mt-1 block w-full rounded-btn border border-olive/20 bg-white px-3 py-2 text-xs"
               >
-                {(warehousesQuery.data ?? []).map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.code} — {w.name_fr}
-                  </option>
-                ))}
+                {(warehousesQuery.data ?? [])
+                  .filter((warehouse) => warehouse.id !== srcWh)
+                  .map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.code} — {w.name_fr}
+                    </option>
+                  ))}
               </select>
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-semibold">{t('governance.product')}</label>
+              <label htmlFor="override-product" className="block text-xs font-semibold">
+                {t('governance.product')}
+              </label>
               <select
+                id="override-product"
+                name="product_id"
                 value={prodId}
                 onChange={(e) => setProdId(e.target.value)}
                 className="mt-1 block w-full rounded-btn border border-olive/20 bg-white px-3 py-2 text-xs"
@@ -309,20 +450,43 @@ export function AdminSettingsPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold">{t('governance.quantity')}</label>
+              <label htmlFor="override-quantity" className="block text-xs font-semibold">
+                {t('governance.quantity')}
+              </label>
               <input
-                type="text"
+                id="override-quantity"
+                name="quantity"
+                type="number"
                 dir="ltr"
+                min={0}
+                step="any"
+                autoComplete="off"
                 value={qty}
                 onChange={(e) => setQty(e.target.value)}
+                aria-invalid={!quantityValid}
+                aria-describedby={!quantityValid ? 'override-quantity-error' : undefined}
                 className="mt-1 block w-full rounded-btn border border-olive/20 px-3 py-2 text-sm"
               />
+              {!quantityValid && (
+                <p
+                  id="override-quantity-error"
+                  role="alert"
+                  className="mt-1 text-xs text-terracotta"
+                >
+                  {t('governance.deliveryFeeInvalid')}
+                </p>
+              )}
             </div>
           </div>
           <div>
-            <label className="block text-xs font-semibold">{t('governance.overrideReason')}</label>
+            <label htmlFor="override-reason" className="block text-xs font-semibold">
+              {t('governance.overrideReason')}
+            </label>
             <textarea
+              id="override-reason"
+              name="override_reason"
               rows={2}
+              autoComplete="off"
               value={overrideReason}
               onChange={(e) => setOverrideReason(e.target.value)}
               className="mt-1 block w-full rounded-btn border border-terracotta/30 px-3 py-2 text-sm"
@@ -330,13 +494,37 @@ export function AdminSettingsPage() {
           </div>
           <Button
             variant="destructive"
-            disabled={!srcWh || !dstWh || !prodId || !overrideReason.trim()}
+            disabled={
+              warehousesQuery.isLoading ||
+              warehousesQuery.isError ||
+              productsQuery.isLoading ||
+              productsQuery.isError ||
+              !srcWh ||
+              !dstWh ||
+              srcWh === dstWh ||
+              !prodId ||
+              !quantityValid ||
+              !overrideReason.trim() ||
+              overrideMutation.isPending
+            }
             onClick={() => setOverrideConfirmOpen(true)}
           >
             {t('governance.overrideBtn')}
           </Button>
         </section>
       </div>
+
+      <ConfirmTypedDialog
+        open={forceCancelConfirmOpen}
+        onClose={() => setForceCancelConfirmOpen(false)}
+        onConfirm={() => forceCancelMutation.mutate()}
+        title={t('governance.forceCancelConfirmTitle')}
+        description={t('governance.forceCancelConfirmDesc')}
+        requiredWord="CANCEL"
+        confirmLabel={t('governance.forceCancelBtn')}
+        cancelLabel={t('governance.cancel')}
+        loading={forceCancelMutation.isPending}
+      />
 
       <ConfirmTypedDialog
         open={overrideConfirmOpen}

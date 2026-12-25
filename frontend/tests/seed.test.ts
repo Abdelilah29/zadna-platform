@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { createSeedDb } from '@/mocks/seed';
 import {
   getCustomerNavigationMode,
@@ -42,9 +44,14 @@ describe('Mock seed and role routing', () => {
     const { products } = createSeedDb();
 
     expect(
-      products.every(
-        (product) => product.image_url === `/products/${product.sku.toLowerCase()}.jpg`,
-      ),
+      products.every((product) => {
+        const imageUrl = product.image_url;
+        return (
+          typeof imageUrl === 'string' &&
+          imageUrl === `/products/${product.sku.toLowerCase()}.jpg` &&
+          existsSync(resolve(process.cwd(), 'public', imageUrl.slice(1)))
+        );
+      }),
     ).toBe(true);
   });
 });

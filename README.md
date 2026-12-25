@@ -33,16 +33,16 @@ VITE_CLOUDINARY_UPLOAD_PRESET=
 
 ## Demo accounts (password: `zadna2026`)
 
-| Role | Email | Area |
-|---|---|---|
-| `CUSTOMER` (web) | `customer@demo.dz` | `/` Storefront |
-| `CUSTOMER` (mobile) | `client.mobile@demo.dz` | `/` Storefront (mobile nav) |
-| `SUPPLIER` (verified) | `supplier1@demo.dz` | `/supplier` Supplier portal |
-| `SUPPLIER` (unverified) | `supplier3@demo.dz` | `/supplier` Supplier portal |
-| `LOCAL_MGR` | `local.alger@demo.dz` | `/warehouse` Local warehouse |
-| `REGIONAL_MGR` | `regional.north@demo.dz` | `/rdc` RDC portal |
-| `DELIVERY_AGENT` | `agent@demo.dz` | `/delivery` Delivery app |
-| `ADMIN` | `admin@demo.dz` | `/admin` Admin console |
+| Role                    | Email                    | Area                         |
+| ----------------------- | ------------------------ | ---------------------------- |
+| `CUSTOMER` (web)        | `customer@demo.dz`       | `/` Storefront               |
+| `CUSTOMER` (mobile)     | `client.mobile@demo.dz`  | `/` Storefront (mobile nav)  |
+| `SUPPLIER` (verified)   | `supplier1@demo.dz`      | `/supplier` Supplier portal  |
+| `SUPPLIER` (unverified) | `supplier3@demo.dz`      | `/supplier` Supplier portal  |
+| `LOCAL_MGR`             | `local.alger@demo.dz`    | `/warehouse` Local warehouse |
+| `REGIONAL_MGR`          | `regional.north@demo.dz` | `/rdc` RDC portal            |
+| `DELIVERY_AGENT`        | `agent@demo.dz`          | `/delivery` Delivery app     |
+| `ADMIN`                 | `admin@demo.dz`          | `/admin` Admin console       |
 
 ## Implemented phases (P0–P12)
 
@@ -53,8 +53,14 @@ VITE_CLOUDINARY_UPLOAD_PRESET=
 - **P7**: Admin console (users & staff creation, supplier verification, bilingual catalog & categories CRUD, warehouses & 58 wilayas, seasonal CSV import with rejected-rows report).
 - **P8 (`s13a`)**: Warehouse/RDC inventory & adjust with mandatory reason, auto-resolved read-only alerts, admin global inventory & replenishment run.
 - **P9 (`s13b`)**: Supplier supply requests & history (variance, CSV export, print), local warehouse transfers, RDC QA reception (±2% variance) & transfer dispatch/receive.
-- **P10 (`s13c`)**: Mobile-first delivery app (availability toggle, summary, call/SMS/Maps, 6-char code with shake & 60s cooldown, offline queue for `start`/`fail`, online-only `confirm`) + notifications API/mocks.
+- **P10 (`s13c`)**: Mobile-first installable delivery PWA (availability toggle, summary, call/SMS/Maps, 6-char code with shake & 60s cooldown, agent-scoped offline queue for `start`/`fail`, online-only `confirm`); customer saved-address creation and a shared notification center with read state.
 - **P11–P12 (`s13d`)**: Admin analytics, system settings, force-cancel by UUID, emergency `OVERRIDE` transfer, customer order rating after `DELIVERED`, README & verification checks.
+
+## Delivery PWA and notifications
+
+Install ZADNA from the browser's install control while signed in as a delivery agent. The app shell is precached and the delivery interface keeps an agent-scoped list and summary for offline viewing. Start and failure actions can be queued offline; delivery confirmation remains online-only and requires the customer's code and cash-collected confirmation. Queued actions synchronize when the connection returns, with failures surfaced in the interface.
+
+The notification center is available in each role interface, refreshes periodically, and marks notifications read through the authenticated API. Customers can save the address entered during checkout for reuse.
 
 ## Verification commands
 

@@ -15,9 +15,26 @@ function loadFromStorage(): MockDb | null {
   }
 }
 
+function backfillSeedInventory(db: MockDb): void {
+  const seededInventory = createSeedDb().inventories;
+  const existing = new Set(db.inventories.map((row) => `${row.warehouse_id}:${row.product_id}`));
+  const warehouseIds = new Set(db.warehouses.map((warehouse) => warehouse.id));
+  const productIds = new Set(db.products.map((product) => product.id));
+  const missingRows = seededInventory.filter(
+    (row) =>
+      warehouseIds.has(row.warehouse_id) &&
+      productIds.has(row.product_id) &&
+      !existing.has(`${row.warehouse_id}:${row.product_id}`),
+  );
+
+  db.inventories.push(...missingRows);
+}
+
 export function getDb(): MockDb {
   if (memoryDb) return memoryDb;
-  memoryDb = loadFromStorage() ?? createSeedDb();
+  const storedDb = loadFromStorage();
+  memoryDb = storedDb ?? createSeedDb();
+  if (storedDb) backfillSeedInventory(memoryDb);
   persistDb(memoryDb);
   return memoryDb;
 }

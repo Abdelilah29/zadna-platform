@@ -187,7 +187,10 @@ export function CartDrawer() {
                       {item.product.image_url ? (
                         <img
                           src={item.product.image_url}
+                          width={800}
+                          height={600}
                           alt=""
+                          loading="lazy"
                           className="h-full w-full object-cover"
                         />
                       ) : (

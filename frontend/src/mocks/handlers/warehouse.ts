@@ -1,4 +1,5 @@
 import { http } from 'msw';
+import { z } from 'zod';
 import type {
   Order,
   SubOrder,
@@ -21,13 +22,20 @@ export function getWarehouseAllowedTransitions(status: SubOrderStatus): SubOrder
   }
 }
 
+const assignAgentBodySchema = z.object({ agent_id: z.string().trim().min(1) }).strict();
+
 function getLocalManager(request: Request) {
   const auth = getAuthenticatedUser(request);
   if (auth.error) return { error: auth.error };
   if (auth.user.role !== 'LOCAL_MGR') {
     return { error: jsonError(403, 'FORBIDDEN', 'Only local warehouse managers can access this') };
   }
-  return { user: auth.user };
+  if (auth.user.assigned_warehouse?.type !== 'LOCAL_WILAYA') {
+    return {
+      error: jsonError(403, 'FORBIDDEN', 'Local warehouse manager has no assigned local warehouse'),
+    };
+  }
+  return { user: auth.user, warehouseId: auth.user.assigned_warehouse.id };
 }
 
 function serializeSubOrderForWarehouse(so: MockSubOrderRecord): SubOrder {
@@ -62,7 +70,7 @@ export const warehouseHandlers = [
     const mgr = getLocalManager(request);
     if (mgr.error) return mgr.error;
 
-    const warehouseId = mgr.user.assigned_warehouse?.id;
+    const warehouseId = mgr.warehouseId;
     const url = new URL(request.url);
     const page = Math.max(1, Number(url.searchParams.get('page') ?? 1) || 1);
     const pageSize = Math.min(
@@ -73,7 +81,7 @@ export const warehouseHandlers = [
 
     const db = getDb();
     let orders = db.orders
-      .filter((o) => !warehouseId || o.local_warehouse_id === warehouseId)
+      .filter((o) => o.local_warehouse_id === warehouseId)
       .sort((a, b) => b.created_at.localeCompare(a.created_at));
 
     if (statusFilter) {
@@ -109,14 +117,15 @@ export const warehouseHandlers = [
     const mgr = getLocalManager(request);
     if (mgr.error) return mgr.error;
 
-    const warehouseId = mgr.user.assigned_warehouse?.id;
+    const warehouseId = mgr.warehouseId;
     const db = getDb();
     const agents: WarehouseAgent[] = db.users
       .filter(
         (u) =>
           u.role === 'DELIVERY_AGENT' &&
           u.is_active &&
-          (!warehouseId || u.assigned_warehouse?.id === warehouseId),
+          u.assigned_warehouse?.type === 'LOCAL_WILAYA' &&
+          u.assigned_warehouse.id === warehouseId,
       )
       .map((agent) => {
         const activeDeliveries = db.orders.filter(
@@ -140,29 +149,54 @@ export const warehouseHandlers = [
     const mgr = getLocalManager(request);
     if (mgr.error) return mgr.error;
 
-    let body: { agent_id?: string };
+    let rawBody: unknown;
     try {
-      body = (await request.json()) as { agent_id?: string };
+      rawBody = await request.json();
     } catch {
       return jsonError(400, 'BAD_REQUEST', 'Invalid JSON body');
     }
 
-    if (!body.agent_id?.trim()) {
-      return jsonError(422, 'VALIDATION_ERROR', 'agent_id is required');
+    const parsedBody = assignAgentBodySchema.safeParse(rawBody);
+    if (!parsedBody.success) {
+      return jsonError(422, 'VALIDATION_ERROR', 'Invalid agent assignment', parsedBody.error.issues);
     }
 
     const db = getDb();
-    const order = db.orders.find((o) => o.id === params.orderId);
+    const warehouseId = mgr.warehouseId;
+    const order = db.orders.find(
+      (o) => o.id === params.orderId && o.local_warehouse_id === warehouseId,
+    );
     if (!order) return jsonError(404, 'NOT_FOUND', 'Order not found');
 
     const agent = db.users.find(
-      (u) => u.id === body.agent_id && u.role === 'DELIVERY_AGENT' && u.is_active,
+      (u) =>
+        u.id === parsedBody.data.agent_id &&
+        u.role === 'DELIVERY_AGENT' &&
+        u.is_active &&
+        u.assigned_warehouse?.type === 'LOCAL_WILAYA' &&
+        u.assigned_warehouse.id === warehouseId,
     );
     if (!agent) return jsonError(404, 'NOT_FOUND', 'Delivery agent not found');
+    if (!agent.is_available) {
+      return jsonError(409, 'STATE_CONFLICT', 'Delivery agent is not available');
+    }
+
+    const orderSubOrders = db.subOrders.filter((so) => so.order_id === order.id);
+    if (
+      order.status !== 'READY' ||
+      orderSubOrders.length === 0 ||
+      orderSubOrders.some((so) => so.status !== 'READY')
+    ) {
+      return jsonError(
+        409,
+        'STATE_CONFLICT',
+        'All sub-orders must be ready before assigning a delivery agent',
+      );
+    }
 
     updateDb((draft) => {
       const target = draft.orders.find((o) => o.id === order.id);
-      if (!target) return;
+      if (!target) throw new Error('Order disappeared during delivery agent assignment');
       target.delivery_agent_id = agent.id;
       target.delivery_agent = {
         id: agent.id,

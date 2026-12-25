@@ -16,6 +16,7 @@ import { isApiClientError, translateApiError } from '@/api/errors';
 import { DataTable } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
+import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { Ltr } from '@/components/ui/Ltr';
 import { useToastStore } from '@/components/ui/toastStore';
 import { formatDzd, type SupportedLang } from '@/lib/format';
@@ -30,12 +31,15 @@ export function AdminCatalogPage() {
 
   const [tab, setTab] = useState<'products' | 'categories'>('products');
   const [search, setSearch] = useState('');
+  const [activeFilter, setActiveFilter] = useState<'' | 'true' | 'false'>('');
   const [page, setPage] = useState(1);
 
   // Edit product modal
   const [editProd, setEditProd] = useState<SupplierProduct | null>(null);
   const [pNameFr, setPNameFr] = useState('');
   const [pNameAr, setPNameAr] = useState('');
+  const [pDescFr, setPDescFr] = useState('');
+  const [pDescAr, setPDescAr] = useState('');
   const [pPrice, setPPrice] = useState('');
   const [pActive, setPActive] = useState(true);
 
@@ -45,11 +49,23 @@ export function AdminCatalogPage() {
   const [cSlug, setCSlug] = useState('');
   const [cNameFr, setCNameFr] = useState('');
   const [cNameAr, setCNameAr] = useState('');
+  const [cParentId, setCParentId] = useState('');
   const [cSort, setCSort] = useState('0');
 
   const productsQuery = useQuery({
-    queryKey: queryKeys.adminProducts({ q: search.trim() || undefined, page, page_size: 20 }),
-    queryFn: () => getAdminProducts({ q: search.trim() || undefined, page, page_size: 20 }),
+    queryKey: queryKeys.adminProducts({
+      q: search.trim() || undefined,
+      is_active: activeFilter === '' ? undefined : activeFilter === 'true',
+      page,
+      page_size: 20,
+    }),
+    queryFn: () =>
+      getAdminProducts({
+        q: search.trim() || undefined,
+        is_active: activeFilter === '' ? undefined : activeFilter === 'true',
+        page,
+        page_size: 20,
+      }),
   });
 
   const categoriesQuery = useQuery({
@@ -62,6 +78,8 @@ export function AdminCatalogPage() {
       updateAdminProduct(editProd!.id, {
         name_fr: pNameFr.trim(),
         name_ar: pNameAr.trim(),
+        description_fr: pDescFr.trim(),
+        description_ar: pDescAr.trim(),
         base_price_dzd: pPrice.trim(),
         is_active: pActive,
       }),
@@ -85,7 +103,7 @@ export function AdminCatalogPage() {
         slug: cSlug.trim().toLowerCase(),
         name_fr: cNameFr.trim(),
         name_ar: cNameAr.trim(),
-        parent_id: null,
+        parent_id: cParentId || null,
         sort_order: Number(cSort) || 0,
       };
       return editCat ? updateAdminCategory(editCat.id, payload) : createAdminCategory(payload);
@@ -178,6 +196,8 @@ export function AdminCatalogPage() {
               setEditProd(row.original);
               setPNameFr(row.original.name_fr);
               setPNameAr(row.original.name_ar);
+              setPDescFr(row.original.description_fr);
+              setPDescAr(row.original.description_ar);
               setPPrice(row.original.base_price_dzd);
               setPActive(row.original.is_active);
             }}
@@ -219,6 +239,7 @@ export function AdminCatalogPage() {
                 setCSlug(row.original.slug);
                 setCNameFr(row.original.name_fr);
                 setCNameAr(row.original.name_ar);
+                setCParentId(row.original.parent_id ?? '');
                 setCSort(String(row.original.sort_order));
                 setCatModalOpen(true);
               }}
@@ -257,7 +278,9 @@ export function AdminCatalogPage() {
               onClick={() => setTab(k)}
               className={cn(
                 'rounded-btn px-3.5 py-1.5 text-xs font-semibold transition',
-                tab === k ? 'bg-olive text-cream shadow-rest' : 'text-charcoal/75 hover:text-charcoal',
+                tab === k
+                  ? 'bg-olive text-cream shadow-rest'
+                  : 'text-charcoal/75 hover:text-charcoal',
               )}
             >
               {k === 'products' ? t('admin.tabProducts') : t('admin.tabCategories')}
@@ -269,23 +292,45 @@ export function AdminCatalogPage() {
       {tab === 'products' ? (
         <>
           <div className="surface-card p-4">
-            <div className="relative max-w-sm">
-              <Search
-                className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal/45"
-                strokeWidth={1.75}
-              />
-              <input
-                type="search"
-                value={search}
+            <div className="flex flex-col gap-3 sm:flex-row">
+              <div className="relative max-w-sm flex-1">
+                <Search
+                  className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal/45"
+                  strokeWidth={1.75}
+                />
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setPage(1);
+                  }}
+                  placeholder={t('admin.searchProducts')}
+                  className="block w-full rounded-btn border border-olive/20 bg-white py-2 ps-9 pe-3 text-sm"
+                />
+              </div>
+              <select
+                value={activeFilter}
                 onChange={(e) => {
-                  setSearch(e.target.value);
+                  setActiveFilter(e.target.value as '' | 'true' | 'false');
                   setPage(1);
                 }}
-                placeholder={t('admin.searchProducts')}
-                className="block w-full rounded-btn border border-olive/20 bg-white py-2 ps-9 pe-3 text-sm"
-              />
+                aria-label={t('admin.filterStatus')}
+                className="rounded-btn border border-olive/20 bg-white px-3 py-2 text-sm"
+              >
+                <option value="">{t('admin.allStatuses')}</option>
+                <option value="true">{t('admin.active')}</option>
+                <option value="false">{t('admin.inactive')}</option>
+              </select>
             </div>
           </div>
+
+          {productsQuery.isError && (
+            <ErrorBanner
+              message={translateApiError(productsQuery.error)}
+              onRetry={() => void productsQuery.refetch()}
+            />
+          )}
 
           <DataTable
             data={productsQuery.data?.items ?? []}
@@ -308,6 +353,7 @@ export function AdminCatalogPage() {
                 setCSlug('');
                 setCNameFr('');
                 setCNameAr('');
+                setCParentId('');
                 setCSort('0');
                 setCatModalOpen(true);
               }}
@@ -315,6 +361,12 @@ export function AdminCatalogPage() {
               {t('admin.addCategory')}
             </Button>
           </div>
+          {categoriesQuery.isError && (
+            <ErrorBanner
+              message={translateApiError(categoriesQuery.error)}
+              onRetry={() => void categoriesQuery.refetch()}
+            />
+          )}
           <DataTable
             data={categoriesQuery.data ?? []}
             columns={categoryColumns}
@@ -350,6 +402,25 @@ export function AdminCatalogPage() {
               type="text"
               value={pNameFr}
               onChange={(e) => setPNameFr(e.target.value)}
+              className="mt-1 block w-full rounded-btn border border-olive/20 px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold">{t('admin.descriptionFr')}</label>
+            <textarea
+              value={pDescFr}
+              onChange={(e) => setPDescFr(e.target.value)}
+              rows={3}
+              className="mt-1 block w-full rounded-btn border border-olive/20 px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold">{t('admin.descriptionAr')}</label>
+            <textarea
+              dir="rtl"
+              value={pDescAr}
+              onChange={(e) => setPDescAr(e.target.value)}
+              rows={3}
               className="mt-1 block w-full rounded-btn border border-olive/20 px-3 py-2 text-sm"
             />
           </div>
@@ -434,6 +505,23 @@ export function AdminCatalogPage() {
               onChange={(e) => setCNameAr(e.target.value)}
               className="mt-1 block w-full rounded-btn border border-olive/20 px-3 py-2 text-sm"
             />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold">{t('admin.parentCategory')}</label>
+            <select
+              value={cParentId}
+              onChange={(e) => setCParentId(e.target.value)}
+              className="mt-1 block w-full rounded-btn border border-olive/20 bg-white px-3 py-2 text-sm"
+            >
+              <option value="">{t('admin.noParent')}</option>
+              {(categoriesQuery.data ?? [])
+                .filter((category) => category.id !== editCat?.id)
+                .map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.name_fr}
+                  </option>
+                ))}
+            </select>
           </div>
           <div>
             <label className="block text-xs font-semibold">{t('admin.sortOrder')}</label>

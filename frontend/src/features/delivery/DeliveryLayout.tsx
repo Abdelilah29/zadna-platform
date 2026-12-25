@@ -2,6 +2,9 @@ import { NavLink, Outlet } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Globe, Truck, User } from 'lucide-react';
 import { Ltr } from '@/components/ui/Ltr';
+import { BrandLogo } from '@/components/ui/BrandLogo';
+import { NotificationCenter } from '@/components/ui/NotificationCenter';
+import { HeritageBackground } from '@/components/ui/HeritageBackground';
 import { cn } from '@/lib/cn';
 import type { SupportedLang } from '@/lib/format';
 
@@ -16,10 +19,10 @@ export function DeliveryLayout() {
   return (
     <div className="min-h-screen bg-cream text-charcoal">
       <div className="mx-auto flex min-h-screen w-full max-w-md flex-col bg-cream shadow-overlay">
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-2 bg-olive px-4 py-3 text-cream shadow-sticky">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <img
-              src="/icons/zadna-mark.svg"
+        <header className="sticky top-0 z-30 flex items-center justify-between gap-2 overflow-hidden bg-olive px-4 py-3 text-cream shadow-sticky">
+          <HeritageBackground motif="fennec" className="absolute -end-2 -top-5 h-20 w-20" />
+          <div className="relative z-10 flex min-w-0 items-center gap-2.5">
+            <BrandLogo
               alt="ZADNA"
               className="h-9 w-9 shrink-0 rounded-btn bg-cream/95 p-0.5"
             />
@@ -31,17 +34,20 @@ export function DeliveryLayout() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={handleToggleLang}
-            className="inline-flex min-h-[48px] items-center gap-1.5 rounded-btn bg-cream/15 px-3 text-xs font-semibold text-cream hover:bg-cream/25"
-          >
-            <Globe className="h-4 w-4" strokeWidth={1.75} />
-            <span>{lang === 'fr' ? t('common.switchToAr') : t('common.switchToFr')}</span>
-          </button>
+          <div className="relative z-10 flex shrink-0 items-center gap-2">
+            <NotificationCenter tone="dark" />
+            <button
+              type="button"
+              onClick={handleToggleLang}
+              className="inline-flex min-h-[48px] items-center gap-1.5 rounded-btn bg-cream/15 px-3 text-xs font-semibold text-cream hover:bg-cream/25"
+            >
+              <Globe className="h-4 w-4" strokeWidth={1.75} />
+              <span>{lang === 'fr' ? t('common.switchToAr') : t('common.switchToFr')}</span>
+            </button>
+          </div>
         </header>
 
-        <main className="flex-1 space-y-4 px-4 pb-24 pt-4">
+        <main id="main-content" tabIndex={-1} className="flex-1 space-y-4 px-4 pb-24 pt-4">
           <Outlet />
         </main>
 

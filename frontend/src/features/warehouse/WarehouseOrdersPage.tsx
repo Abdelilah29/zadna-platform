@@ -45,6 +45,27 @@ const BOARD_COLUMNS: Array<'CONFIRMED' | 'PREPARING' | 'READY'> = [
   'READY',
 ];
 
+function isOrderReadyForAssignment(order: WarehouseOrder): boolean {
+  return (
+    order.status === 'READY' &&
+    order.sub_orders.length > 0 &&
+    order.sub_orders.every((subOrder) => subOrder.status === 'READY')
+  );
+}
+
+function checklistItemKey(item: SubOrder['items'][number], index: number): string {
+  return `${item.product_id}-${item.quantity}-${index}`;
+}
+
+function isPickingChecklistComplete(
+  subOrder: SubOrder,
+  checkedItems: Record<string, Record<string, boolean>>,
+): boolean {
+  return subOrder.items.every(
+    (item, index) => checkedItems[subOrder.id]?.[checklistItemKey(item, index)],
+  );
+}
+
 export function WarehouseOrdersPage() {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
@@ -70,6 +91,7 @@ export function WarehouseOrdersPage() {
     queryKey: queryKeys.warehouseAgents,
     queryFn: getWarehouseAgents,
   });
+  const selectedAgent = agentsQuery.data?.find((agent) => agent.id === selectedAgentId);
 
   const boardItems = useMemo<SubOrderBoardItem[]>(() => {
     const orders = ordersQuery.data?.items ?? [];
@@ -161,7 +183,10 @@ export function WarehouseOrdersPage() {
   const handleDropOnColumn = (targetCol: SubOrderStatus) => {
     setDragOverCol(null);
     if (!draggingEntry) return;
-    if (draggingEntry.subOrder.allowed_transitions.includes(targetCol)) {
+    if (
+      draggingEntry.subOrder.allowed_transitions.includes(targetCol) &&
+      (targetCol !== 'READY' || isPickingChecklistComplete(draggingEntry.subOrder, checkedItems))
+    ) {
       transitionMutation.mutate({ id: draggingEntry.subOrder.id, to_status: targetCol });
     }
     setDraggingId(null);
@@ -225,12 +250,13 @@ export function WarehouseOrdersPage() {
         accessorFn: (row) => row.parentOrder.delivery_agent?.full_name ?? '',
         cell: ({ row }) => {
           const agent = row.original.parentOrder.delivery_agent;
+          const canAssign = isOrderReadyForAssignment(row.original.parentOrder);
           return agent ? (
             <span className="inline-flex items-center gap-1 rounded-full bg-green/15 px-2.5 py-0.5 text-xs font-semibold text-charcoal">
               <UserCheck className="h-3 w-3 text-green" strokeWidth={2} />
               {agent.full_name}
             </span>
-          ) : (
+          ) : canAssign ? (
             <button
               type="button"
               onClick={(e) => {
@@ -241,6 +267,8 @@ export function WarehouseOrdersPage() {
             >
               {t('warehouse.assignAgent')}
             </button>
+          ) : (
+            <span className="text-xs text-charcoal/55">{t('warehouse.assignAfterReady')}</span>
           );
         },
       },
@@ -269,9 +297,12 @@ export function WarehouseOrdersPage() {
   const selectedTotalItems = selectedEntry?.subOrder.items.length ?? 0;
   const selectedCheckedCount = selectedEntry
     ? selectedEntry.subOrder.items.filter(
-        (item) => selectedCheckedMap[`${item.product_id}-${item.quantity}`],
+        (item, index) => selectedCheckedMap[checklistItemKey(item, index)],
       ).length
     : 0;
+  const selectedChecklistComplete = selectedEntry
+    ? isPickingChecklistComplete(selectedEntry.subOrder, checkedItems)
+    : false;
 
   return (
     <div className="space-y-5">
@@ -317,6 +348,12 @@ export function WarehouseOrdersPage() {
           onRetry={() => void ordersQuery.refetch()}
         />
       )}
+      {agentsQuery.isError && (
+        <ErrorBanner
+          message={translateApiError(agentsQuery.error)}
+          onRetry={() => void agentsQuery.refetch()}
+        />
+      )}
 
       {viewMode === 'kanban' ? (
         <>
@@ -336,7 +373,10 @@ export function WarehouseOrdersPage() {
               {BOARD_COLUMNS.map((col) => {
                 const colItems = boardItems.filter((item) => item.subOrder.status === col);
                 const isDropAllowed = Boolean(
-                  draggingEntry && draggingEntry.subOrder.allowed_transitions.includes(col),
+                  draggingEntry &&
+                    draggingEntry.subOrder.allowed_transitions.includes(col) &&
+                    (col !== 'READY' ||
+                      isPickingChecklistComplete(draggingEntry.subOrder, checkedItems)),
                 );
                 const isHighlighted = dragOverCol === col && isDropAllowed;
 
@@ -428,7 +468,7 @@ export function WarehouseOrdersPage() {
                                     <UserCheck className="h-3.5 w-3.5 text-green" strokeWidth={2} />
                                     {parentOrder.delivery_agent.full_name}
                                   </span>
-                                ) : (
+                                ) : isOrderReadyForAssignment(parentOrder) ? (
                                   <button
                                     type="button"
                                     onClick={(e) => {
@@ -440,6 +480,10 @@ export function WarehouseOrdersPage() {
                                     <Truck className="h-3.5 w-3.5" strokeWidth={1.75} />
                                     {t('warehouse.assignAgent')}
                                   </button>
+                                ) : (
+                                  <span className="text-[11px] font-semibold text-charcoal/55">
+                                    {t('warehouse.assignAfterReady')}
+                                  </span>
                                 )}
 
                                 <span className="text-[11px] font-semibold text-olive">
@@ -561,13 +605,14 @@ export function WarehouseOrdersPage() {
               </p>
 
               <div className="mt-3 space-y-2">
-                {selectedEntry.subOrder.items.map((item) => {
-                  const key = `${item.product_id}-${item.quantity}`;
+                {selectedEntry.subOrder.items.map((item, index) => {
+                  const key = checklistItemKey(item, index);
                   const checked = Boolean(selectedCheckedMap[key]);
                   return (
                     <button
                       key={key}
                       type="button"
+                      aria-pressed={checked}
                       onClick={() => toggleCheck(selectedEntry.subOrder.id, key)}
                       className={cn(
                         'flex w-full items-center gap-3 rounded-btn border p-3 text-start transition',
@@ -608,9 +653,12 @@ export function WarehouseOrdersPage() {
                 variant="secondary"
                 className="w-full justify-center"
                 icon={<Truck className="h-4 w-4" strokeWidth={1.75} />}
+                disabled={!isOrderReadyForAssignment(selectedEntry.parentOrder)}
                 onClick={() => openAssignModal(selectedEntry.parentOrder)}
               >
-                {selectedEntry.parentOrder.delivery_agent
+                {!isOrderReadyForAssignment(selectedEntry.parentOrder)
+                  ? t('warehouse.assignAfterReady')
+                  : selectedEntry.parentOrder.delivery_agent
                   ? `${t('warehouse.changeAgent')} (${selectedEntry.parentOrder.delivery_agent.full_name})`
                   : t('warehouse.assignAgent')}
               </Button>
@@ -627,12 +675,19 @@ export function WarehouseOrdersPage() {
                 </p>
               ) : (
                 <div className="mt-3 flex flex-col gap-2">
+                  {selectedEntry.subOrder.allowed_transitions.includes('READY') &&
+                    !selectedChecklistComplete && (
+                      <p className="rounded-btn bg-amber/10 p-3 text-xs text-charcoal/75">
+                        {t('warehouse.completeChecklistBeforeReady')}
+                      </p>
+                    )}
                   {selectedEntry.subOrder.allowed_transitions.map((nextStatus) => (
                     <Button
                       key={nextStatus}
                       variant="primary"
                       size="lg"
                       className="w-full justify-center"
+                      disabled={nextStatus === 'READY' && !selectedChecklistComplete}
                       icon={
                         nextStatus === 'READY' ? (
                           <PackageCheck className="h-4 w-4" strokeWidth={1.75} />
@@ -688,7 +743,7 @@ export function WarehouseOrdersPage() {
             </Button>
             <Button
               variant="primary"
-              disabled={!selectedAgentId}
+              disabled={!selectedAgentId || !selectedAgent?.is_available || agentsQuery.isError}
               loading={assignMutation.isPending}
               onClick={() => {
                 if (assignOrderTarget && selectedAgentId) {
@@ -709,7 +764,12 @@ export function WarehouseOrdersPage() {
             {t('warehouse.assignModalNote')}
           </div>
 
-          {agentsQuery.isLoading ? (
+          {agentsQuery.isError ? (
+            <ErrorBanner
+              message={translateApiError(agentsQuery.error)}
+              onRetry={() => void agentsQuery.refetch()}
+            />
+          ) : agentsQuery.isLoading ? (
             <div className="space-y-2">
               <div className="zadna-skeleton h-14 w-full rounded-btn" />
               <div className="zadna-skeleton h-14 w-full rounded-btn" />
@@ -728,9 +788,11 @@ export function WarehouseOrdersPage() {
                   <button
                     key={agent.id}
                     type="button"
+                    disabled={!agent.is_available}
                     onClick={() => setSelectedAgentId(agent.id)}
                     className={cn(
                       'flex w-full items-center justify-between gap-3 rounded-btn border p-3.5 text-start transition',
+                      !agent.is_available && 'cursor-not-allowed opacity-65',
                       selected
                         ? 'border-olive bg-olive/10 ring-1 ring-olive'
                         : 'border-olive/15 bg-white hover:bg-cream/40',

@@ -14,6 +14,8 @@ import {
   Building2,
 } from 'lucide-react';
 import { Ltr } from '@/components/ui/Ltr';
+import { BrandLogo } from '@/components/ui/BrandLogo';
+import { HERITAGE_ARTWORKS } from '@/components/ui/HeritageBackground';
 import { env, hasFeature, type FeatureBlock } from '@/lib/env';
 import { formatAlgiersDate, formatDzd, type SupportedLang } from '@/lib/format';
 import { cn } from '@/lib/cn';
@@ -34,21 +36,12 @@ const COLOR_TOKENS = [
 const FEATURE_BLOCKS: readonly FeatureBlock[] = ['s13a', 's13b', 's13c', 's13d'];
 
 const AREA_LINKS = [
-  { key: 'storefront', to: '/storefront', icon: ShoppingBag },
+  { key: 'storefront', to: '/', icon: ShoppingBag },
   { key: 'supplier', to: '/supplier', icon: Store },
   { key: 'warehouse', to: '/warehouse', icon: Warehouse },
   { key: 'rdc', to: '/rdc', icon: Building2 },
   { key: 'delivery', to: '/delivery', icon: Truck },
   { key: 'admin', to: '/admin', icon: ShieldCheck },
-] as const;
-
-const HERITAGE_FILES = [
-  'zellij.svg',
-  'olive-branch.svg',
-  'date-branch.svg',
-  'tajine.svg',
-  'couscous.svg',
-  'fennec.svg',
 ] as const;
 
 export function P0FoundationPage() {
@@ -67,8 +60,7 @@ export function P0FoundationPage() {
       <header className="sticky top-0 z-20 border-b border-olive/10 bg-white/95 shadow-sticky backdrop-blur-sm">
         <div className="mx-auto flex h-16 max-w-page items-center justify-between gap-4 px-4 md:px-6">
           <div className="flex items-center gap-3">
-            <img
-              src="/icons/zadna-mark.svg"
+            <BrandLogo
               alt="ZADNA"
               className="h-9 w-9 shrink-0 rounded-btn border border-olive/10"
             />
@@ -126,17 +118,25 @@ export function P0FoundationPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-page space-y-6 px-4 py-6 md:px-6 md:py-8">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto max-w-page space-y-6 px-4 py-6 md:px-6 md:py-8"
+      >
         {/* Hero with subtle heritage watermark (4–8% opacity, never behind body text/forms) */}
         <section className="relative overflow-hidden rounded-card bg-olive p-6 text-cream shadow-rest md:p-8">
           <img
-            src="/heritage/zellij.svg"
+            src="/heritage/Rosace géométrique.png"
+            width={1024}
+            height={1024}
             alt=""
             aria-hidden="true"
             className="heritage-layer heritage-mirror absolute -end-8 -top-8 h-64 w-64"
           />
           <img
-            src="/heritage/olive-branch.svg"
+            src="/heritage/Rameau d'olivier.png"
+            width={1024}
+            height={1024}
             alt=""
             aria-hidden="true"
             className="heritage-layer heritage-mirror absolute bottom-2 end-6 hidden h-28 w-44 md:block"
@@ -297,18 +297,22 @@ export function P0FoundationPage() {
         <section className="surface-card p-5 md:p-6">
           <h2 className="text-lg font-bold text-charcoal md:text-xl">{t('p0.heritageTitle')}</h2>
           <div className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-6">
-            {HERITAGE_FILES.map((file) => (
+            {HERITAGE_ARTWORKS.map((artwork) => (
               <div
-                key={file}
+                key={artwork.name}
                 className="flex flex-col items-center justify-center rounded-card-compact border border-olive/10 bg-cream/60 p-3"
               >
                 <img
-                  src={`/heritage/${file}`}
-                  alt={file.replace('.svg', '')}
-                  className="h-12 w-12 opacity-60"
+                  src={artwork.src}
+                  width={1024}
+                  height={1024}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  className="h-12 w-12 object-contain opacity-60"
                 />
                 <span className="mt-2 truncate text-[11px] text-charcoal/70">
-                  <Ltr>{file.replace('.svg', '')}</Ltr>
+                  {artwork.name}
                 </span>
               </div>
             ))}
@@ -318,7 +322,9 @@ export function P0FoundationPage() {
 
       <footer className="relative mt-8 overflow-hidden border-t border-olive/10 bg-white">
         <img
-          src="/heritage/date-branch.svg"
+          src="/heritage/Palmier & dunes du Sahara.png"
+          width={1024}
+          height={1024}
           alt=""
           aria-hidden="true"
           className="heritage-layer heritage-mirror absolute -bottom-2 end-4 h-24 w-24"

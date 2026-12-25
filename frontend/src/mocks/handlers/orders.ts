@@ -16,6 +16,7 @@ import { serializeCart } from '@/mocks/cart';
 import { getAuthenticatedUser, jsonError, jsonOk } from '@/mocks/helpers';
 import { getSupplierAllowedTransitions } from '@/mocks/handlers/supplier';
 import { getWarehouseAllowedTransitions } from '@/mocks/handlers/warehouse';
+import { quantityString, updateInventoryStatus } from '@/mocks/orderStock';
 import type { MockOrderRecord, MockSubOrderRecord } from '@/mocks/seed';
 
 function getCustomer(request: Request) {
@@ -73,10 +74,6 @@ function makeDeliveryCode(): string {
   return Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join('');
 }
 
-function quantityString(quantity: Decimal, unitType: CartItem['product']['unit_type']): string {
-  return unitType === 'UNIT' ? quantity.toFixed(0) : quantity.toFixed(3);
-}
-
 function makeOrderItems(items: CartItem[]): {
   items: OrderItem[];
   subtotal: Decimal;
@@ -125,16 +122,6 @@ function summarizeOrderStatus(subOrders: SubOrderStatus[]): OrderStatus {
     'PENDING',
   ];
   return summaryOrder.find((status) => subOrders.includes(status)) ?? 'PENDING';
-}
-
-function updateInventoryStatus(inventory: ReturnType<typeof getDb>['inventories'][number]) {
-  const available = new Decimal(inventory.available_qty);
-  const threshold = new Decimal(inventory.min_threshold);
-  inventory.status = available.lte(0)
-    ? 'OUT_OF_STOCK'
-    : available.lte(threshold)
-      ? 'LOW_STOCK'
-      : 'AVAILABLE';
 }
 
 export const orderHandlers = [
@@ -460,8 +447,15 @@ export const orderHandlers = [
     }
 
     if (auth.user.role === 'LOCAL_MGR') {
-      const warehouseId = auth.user.assigned_warehouse?.id;
-      if (warehouseId && order.local_warehouse_id !== warehouseId) {
+      const assignedWarehouse = auth.user.assigned_warehouse;
+      if (assignedWarehouse?.type !== 'LOCAL_WILAYA') {
+        return jsonError(
+          403,
+          'FORBIDDEN',
+          'Local warehouse manager has no assigned local warehouse',
+        );
+      }
+      if (order.local_warehouse_id !== assignedWarehouse.id) {
         return jsonError(404, 'NOT_FOUND', 'Sub-order not found');
       }
       const allowed = getWarehouseAllowedTransitions(subOrder.status);

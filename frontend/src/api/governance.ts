@@ -5,13 +5,14 @@ import type {
   OrderRatingResponse,
   SystemSettings,
   Transfer,
+  TransferType,
 } from '@/api/types';
 
 export interface OverrideTransferRequest {
+  transfer_type: TransferType;
   source_warehouse_id: string;
   dest_warehouse_id: string;
-  product_id: string;
-  quantity: string;
+  items: Array<{ product_id: string; qty_requested: string }>;
   reason: string;
 }
 

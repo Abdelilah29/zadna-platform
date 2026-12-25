@@ -27,8 +27,10 @@ const FILTER_TABS: Array<{ value: '' | SubOrderStatus; labelKey: string }> = [
   { value: 'CONFIRMED', labelKey: 'common.status.CONFIRMED' },
   { value: 'PREPARING', labelKey: 'common.status.PREPARING' },
   { value: 'READY', labelKey: 'common.status.READY' },
+  { value: 'OUT_FOR_DELIVERY', labelKey: 'common.status.OUT_FOR_DELIVERY' },
   { value: 'DELIVERED', labelKey: 'common.status.DELIVERED' },
   { value: 'REJECTED', labelKey: 'common.status.REJECTED' },
+  { value: 'CANCELLED', labelKey: 'common.status.CANCELLED' },
 ];
 
 export function SupplierSubOrdersPage() {

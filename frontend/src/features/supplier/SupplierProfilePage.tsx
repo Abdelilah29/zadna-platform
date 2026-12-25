@@ -70,9 +70,7 @@ export function SupplierProfilePage() {
                 <span
                   className={cn(
                     'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold text-charcoal',
-                    isVerified
-                      ? 'border-green/30 bg-green/15'
-                      : 'border-amber/35 bg-amber/15',
+                    isVerified ? 'border-green/30 bg-green/15' : 'border-amber/35 bg-amber/15',
                   )}
                 >
                   {isVerified ? (
@@ -102,6 +100,8 @@ export function SupplierProfilePage() {
                 <div className="flex items-center justify-between gap-4">
                   <img
                     src={profile.logo_url}
+                    width={1024}
+                    height={1024}
                     alt={profile.farm_name_fr}
                     className="h-14 w-14 rounded-btn border border-olive/15 object-cover"
                   />

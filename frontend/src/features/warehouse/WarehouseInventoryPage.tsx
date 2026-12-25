@@ -14,7 +14,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { Ltr } from '@/components/ui/Ltr';
 import { useToastStore } from '@/components/ui/toastStore';
-import type { InventoryRow } from '@/api/types';
+import type { InventoryRow, InventoryStatus } from '@/api/types';
 
 export function WarehouseInventoryPage() {
   const { t } = useTranslation();
@@ -25,10 +25,18 @@ export function WarehouseInventoryPage() {
   const [deltaQty, setDeltaQty] = useState('');
   const [reason, setReason] = useState('');
   const [reasonError, setReasonError] = useState<string | null>(null);
+  const [status, setStatus] = useState<InventoryStatus | ''>('');
+  const [page, setPage] = useState(1);
+  const pageSize = 20;
 
   const invQuery = useQuery({
-    queryKey: queryKeys.warehouseInventory({ page: 1, page_size: 50 }),
-    queryFn: () => getWarehouseInventory({ page: 1, page_size: 50 }),
+    queryKey: queryKeys.warehouseInventory({
+      status: status || undefined,
+      page,
+      page_size: pageSize,
+    }),
+    queryFn: () =>
+      getWarehouseInventory({ status: status || undefined, page, page_size: pageSize }),
   });
 
   const adjustMutation = useMutation({
@@ -146,10 +154,34 @@ export function WarehouseInventoryPage() {
         />
       )}
 
+      <div className="surface-card p-4">
+        <label className="flex flex-col gap-1 text-xs font-semibold sm:max-w-xs">
+          {t('inventory.filterStatus')}
+          <select
+            aria-label={t('inventory.filterStatus')}
+            value={status}
+            onChange={(event) => {
+              setStatus(event.target.value as InventoryStatus | '');
+              setPage(1);
+            }}
+            className="rounded-btn border border-olive/20 bg-white px-3 py-2 text-sm font-normal"
+          >
+            <option value="">{t('inventory.allStatuses')}</option>
+            <option value="AVAILABLE">{t('inventory.statusAvailable')}</option>
+            <option value="LOW_STOCK">{t('inventory.statusLowStock')}</option>
+            <option value="OUT_OF_STOCK">{t('inventory.statusOutOfStock')}</option>
+          </select>
+        </label>
+      </div>
+
       <DataTable
         data={invQuery.data?.items ?? []}
         columns={columns}
         loading={invQuery.isLoading}
+        page={page}
+        pageSize={pageSize}
+        total={invQuery.data?.total ?? 0}
+        onPageChange={setPage}
         emptyState={
           <EmptyState
             icon={<Package className="h-6 w-6" strokeWidth={1.75} />}

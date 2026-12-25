@@ -3,6 +3,7 @@ import { http } from 'msw';
 import type { AssignedDelivery, DeliverySummary, NotificationsResponse } from '@/api/types';
 import { getDb, updateDb } from '@/mocks/db';
 import { getAuthenticatedUser, jsonError, jsonOk } from '@/mocks/helpers';
+import { applyReservedOrderStockMovement, planReservedOrderStock } from '@/mocks/orderStock';
 
 function getDeliveryAgent(request: Request) {
   const auth = getAuthenticatedUser(request);
@@ -108,7 +109,18 @@ export const deliveryHandlers = [
       (o) => o.id === params.orderId && o.delivery_agent_id === agent.user.id,
     );
     if (!order) return jsonError(404, 'NOT_FOUND', 'Order not found');
-    if (order.status !== 'READY') {
+    const activeSubOrders = db.subOrders.filter(
+      (subOrder) =>
+        subOrder.order_id === order.id &&
+        subOrder.status !== 'CANCELLED' &&
+        subOrder.status !== 'REJECTED' &&
+        subOrder.status !== 'DELIVERED',
+    );
+    if (
+      order.status !== 'READY' ||
+      activeSubOrders.length === 0 ||
+      activeSubOrders.some((subOrder) => subOrder.status !== 'READY')
+    ) {
       return jsonError(409, 'ILLEGAL_TRANSITION', 'Order must be READY to start delivery');
     }
 
@@ -136,6 +148,19 @@ export const deliveryHandlers = [
     if (order.status !== 'OUT_FOR_DELIVERY') {
       return jsonError(409, 'ILLEGAL_TRANSITION', 'Order must be OUT_FOR_DELIVERY');
     }
+    const activeSubOrders = db.subOrders.filter(
+      (subOrder) =>
+        subOrder.order_id === order.id &&
+        subOrder.status !== 'CANCELLED' &&
+        subOrder.status !== 'REJECTED' &&
+        subOrder.status !== 'DELIVERED',
+    );
+    if (
+      activeSubOrders.length === 0 ||
+      activeSubOrders.some((subOrder) => subOrder.status !== 'OUT_FOR_DELIVERY')
+    ) {
+      return jsonError(409, 'ILLEGAL_TRANSITION', 'All active sub-orders must be OUT_FOR_DELIVERY');
+    }
 
     let body: { delivery_code?: string; pod_photo_url?: string | null };
     try {
@@ -148,9 +173,16 @@ export const deliveryHandlers = [
     if (!code || code !== (order.delivery_code ?? '').toUpperCase()) {
       return jsonError(422, 'INVALID_DELIVERY_CODE', 'Invalid 6-character delivery code');
     }
+    const stockPlan = planReservedOrderStock(db, order, activeSubOrders);
+    if (!stockPlan.adjustments) {
+      return jsonError(409, 'STATE_CONFLICT', 'Reserved inventory is unavailable for delivery', {
+        product_id: stockPlan.conflictProductId,
+      });
+    }
 
     const now = new Date().toISOString();
     updateDb((draft) => {
+      applyReservedOrderStockMovement(draft, stockPlan.adjustments, false);
       const target = draft.orders.find((o) => o.id === order.id);
       if (!target) return;
       target.status = 'DELIVERED';
@@ -165,7 +197,7 @@ export const deliveryHandlers = [
       }
     });
 
-    return jsonOk({ order_id: order.id, status: 'DELIVERED' });
+    return jsonOk({ order_id: order.id, status: 'DELIVERED', delivered_at: now });
   }),
 
   http.post('*/api/v1/deliveries/:orderId/fail', async ({ request, params }) => {
@@ -177,6 +209,9 @@ export const deliveryHandlers = [
       (o) => o.id === params.orderId && o.delivery_agent_id === agent.user.id,
     );
     if (!order) return jsonError(404, 'NOT_FOUND', 'Order not found');
+    if (order.status !== 'OUT_FOR_DELIVERY' || order.delivery_failed) {
+      return jsonError(409, 'STATE_CONFLICT', 'Order must be OUT_FOR_DELIVERY to fail');
+    }
 
     let body: { reason?: string };
     try {
@@ -207,7 +242,10 @@ export const notificationHandlers = [
     const url = new URL(request.url);
     const unreadOnly = url.searchParams.get('unread_only') === 'true';
     const page = Math.max(1, Number(url.searchParams.get('page') ?? 1) || 1);
-    const pageSize = Math.min(100, Math.max(1, Number(url.searchParams.get('page_size') ?? 20) || 20));
+    const pageSize = Math.min(
+      100,
+      Math.max(1, Number(url.searchParams.get('page_size') ?? 20) || 20),
+    );
 
     const allMine = getDb().notifications.filter((n) => n.user_id === auth.user.id);
     const unreadCount = allMine.filter((n) => !n.is_read).length;
@@ -233,9 +271,7 @@ export const notificationHandlers = [
     if (auth.error) return auth.error;
 
     const db = getDb();
-    const existing = db.notifications.find(
-      (n) => n.id === params.id && n.user_id === auth.user.id,
-    );
+    const existing = db.notifications.find((n) => n.id === params.id && n.user_id === auth.user.id);
     if (!existing) return jsonError(404, 'NOT_FOUND', 'Notification not found');
 
     updateDb((draft) => {

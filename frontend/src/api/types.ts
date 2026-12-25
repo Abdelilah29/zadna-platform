@@ -329,6 +329,14 @@ export interface Address {
   created_at: string;
 }
 
+export interface CreateAddressRequest {
+  label: string;
+  wilaya_code: number;
+  address: string;
+  phone: string;
+  is_default?: boolean;
+}
+
 export interface Notification {
   id: string;
   type: string;

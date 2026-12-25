@@ -307,7 +307,17 @@ export const supplierHandlers = [
     }
 
     const nextUnitType = body.unit_type ?? existing.unit_type;
-    if (!hasWholeUnitQuantities(body, nextUnitType)) {
+    if (
+      !hasWholeUnitQuantities(
+        {
+          qty_step: body.qty_step ?? existing.qty_step,
+          min_order_qty: body.min_order_qty ?? existing.min_order_qty,
+          antigaspi_stock_threshold:
+            body.antigaspi_stock_threshold ?? existing.antigaspi_stock_threshold,
+        },
+        nextUnitType,
+      )
+    ) {
       return jsonError(422, 'VALIDATION_ERROR', 'Unit quantities must be whole numbers');
     }
 

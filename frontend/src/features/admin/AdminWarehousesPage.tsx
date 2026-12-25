@@ -15,6 +15,7 @@ import { isApiClientError, translateApiError } from '@/api/errors';
 import { DataTable } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
+import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { Ltr } from '@/components/ui/Ltr';
 import { useToastStore } from '@/components/ui/toastStore';
 import { cn } from '@/lib/cn';
@@ -49,7 +50,7 @@ export function AdminWarehousesPage() {
   });
 
   const rdcs = useMemo(
-    () => (warehousesQuery.data ?? []).filter((w) => w.type === 'REGIONAL_DC'),
+    () => (warehousesQuery.data ?? []).filter((w) => w.type === 'REGIONAL_DC' && w.is_active),
     [warehousesQuery.data],
   );
 
@@ -67,9 +68,7 @@ export function AdminWarehousesPage() {
         latitude: editWh?.latitude ?? '36.7538',
         longitude: editWh?.longitude ?? '3.0588',
       };
-      return editWh
-        ? updateAdminWarehouse(editWh.id, payload)
-        : createAdminWarehouse(payload);
+      return editWh ? updateAdminWarehouse(editWh.id, payload) : createAdminWarehouse(payload);
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.adminWarehouses() });
@@ -92,6 +91,13 @@ export function AdminWarehousesPage() {
       await queryClient.invalidateQueries({ queryKey: queryKeys.adminWarehouses() });
       pushToast({ tone: 'success', title: t('admin.warehouseSaved') });
     },
+    onError: (err) => {
+      pushToast({
+        tone: 'error',
+        title: translateApiError(err),
+        requestId: isApiClientError(err) ? err.requestId : null,
+      });
+    },
   });
 
   const toggleWilayaMutation = useMutation({
@@ -100,6 +106,13 @@ export function AdminWarehousesPage() {
       await queryClient.invalidateQueries({ queryKey: queryKeys.adminWilayas });
       await queryClient.invalidateQueries({ queryKey: queryKeys.wilayas });
       pushToast({ tone: 'success', title: t('admin.wilayaUpdated') });
+    },
+    onError: (err) => {
+      pushToast({
+        tone: 'error',
+        title: translateApiError(err),
+        requestId: isApiClientError(err) ? err.requestId : null,
+      });
     },
   });
 
@@ -123,6 +136,25 @@ export function AdminWarehousesPage() {
       },
       { id: 'type', header: t('admin.type'), accessorKey: 'type' },
       { id: 'region', header: t('admin.region'), accessorKey: 'region' },
+      {
+        id: 'wilaya',
+        header: t('admin.wilaya'),
+        accessorFn: (row) => row.wilaya_code ?? '—',
+        cell: ({ row }) => row.original.wilaya_code ?? '—',
+      },
+      {
+        id: 'parent',
+        header: t('admin.parentRdc'),
+        accessorFn: (row) =>
+          warehousesQuery.data?.find((warehouse) => warehouse.id === row.parent_rdc_id)?.code ??
+          '—',
+        cell: ({ row }) => {
+          const parent = warehousesQuery.data?.find(
+            (warehouse) => warehouse.id === row.original.parent_rdc_id,
+          );
+          return parent ? `${parent.code} — ${isAr ? parent.name_ar : parent.name_fr}` : '—';
+        },
+      },
       {
         id: 'status',
         header: t('admin.colStatus'),
@@ -169,6 +201,7 @@ export function AdminWarehousesPage() {
               <Button
                 variant="ghost"
                 size="sm"
+                loading={toggleWhMutation.isPending && toggleWhMutation.variables?.id === w.id}
                 onClick={() => toggleWhMutation.mutate(w)}
               >
                 {w.is_active ? t('admin.deactivate') : t('admin.activate')}
@@ -178,7 +211,7 @@ export function AdminWarehousesPage() {
         },
       },
     ],
-    [isAr, t, toggleWhMutation],
+    [isAr, t, toggleWhMutation, warehousesQuery.data],
   );
 
   const wilayaColumns = useMemo<ColumnDef<Wilaya, unknown>[]>(
@@ -217,6 +250,10 @@ export function AdminWarehousesPage() {
           <Button
             variant={row.original.is_served ? 'secondary' : 'primary'}
             size="sm"
+            loading={
+              toggleWilayaMutation.isPending &&
+              toggleWilayaMutation.variables?.code === row.original.code
+            }
             onClick={() => toggleWilayaMutation.mutate(row.original)}
           >
             {row.original.is_served ? t('admin.deactivate') : t('admin.activate')}
@@ -243,7 +280,9 @@ export function AdminWarehousesPage() {
               onClick={() => setTab(k)}
               className={cn(
                 'rounded-btn px-3.5 py-1.5 text-xs font-semibold transition',
-                tab === k ? 'bg-olive text-cream shadow-rest' : 'text-charcoal/75 hover:text-charcoal',
+                tab === k
+                  ? 'bg-olive text-cream shadow-rest'
+                  : 'text-charcoal/75 hover:text-charcoal',
               )}
             >
               {k === 'warehouses' ? t('admin.tabWarehouses') : t('admin.tabWilayas')}
@@ -251,6 +290,19 @@ export function AdminWarehousesPage() {
           ))}
         </div>
       </div>
+
+      {tab === 'warehouses' && warehousesQuery.isError && (
+        <ErrorBanner
+          message={translateApiError(warehousesQuery.error)}
+          onRetry={() => void warehousesQuery.refetch()}
+        />
+      )}
+      {tab === 'wilayas' && wilayasQuery.isError && (
+        <ErrorBanner
+          message={translateApiError(wilayasQuery.error)}
+          onRetry={() => void wilayasQuery.refetch()}
+        />
+      )}
 
       {tab === 'warehouses' ? (
         <>

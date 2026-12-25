@@ -1,0 +1,114 @@
+from enum import Enum
+
+
+class UserRole(str, Enum):
+    CUSTOMER = "CUSTOMER"
+    SUPPLIER = "SUPPLIER"
+    REGIONAL_MGR = "REGIONAL_MGR"
+    LOCAL_MGR = "LOCAL_MGR"
+    DELIVERY_AGENT = "DELIVERY_AGENT"
+    ADMIN = "ADMIN"
+
+
+class Region(str, Enum):
+    NORTH = "NORTH"
+    EAST = "EAST"
+    WEST = "WEST"
+    SOUTH = "SOUTH"
+
+
+class WarehouseType(str, Enum):
+    REGIONAL_DC = "REGIONAL_DC"
+    LOCAL_WILAYA = "LOCAL_WILAYA"
+
+
+class UnitType(str, Enum):
+    UNIT = "UNIT"
+    WEIGHT_KG = "WEIGHT_KG"
+
+
+class ProduceType(str, Enum):
+    FRUIT = "FRUIT"
+    VEGETABLE = "VEGETABLE"
+    OTHER = "OTHER"
+
+
+class InventoryStatus(str, Enum):
+    AVAILABLE = "AVAILABLE"
+    LOW_STOCK = "LOW_STOCK"
+    OUT_OF_STOCK = "OUT_OF_STOCK"
+
+
+class MovementType(str, Enum):
+    SUPPLY_IN = "SUPPLY_IN"
+    TRANSFER_OUT = "TRANSFER_OUT"
+    TRANSFER_IN = "TRANSFER_IN"
+    RESERVE = "RESERVE"
+    RELEASE = "RELEASE"
+    SALE_OUT = "SALE_OUT"
+    ADJUSTMENT = "ADJUSTMENT"
+    EXPIRED_WASTE = "EXPIRED_WASTE"
+
+
+class ReferenceType(str, Enum):
+    ORDER = "ORDER"
+    SUB_ORDER = "SUB_ORDER"
+    STOCK_TRANSFER = "STOCK_TRANSFER"
+    SUPPLY_REQUEST = "SUPPLY_REQUEST"
+    MANUAL = "MANUAL"
+
+
+class OrderStatus(str, Enum):
+    PENDING = "PENDING"
+    CONFIRMED = "CONFIRMED"
+    PREPARING = "PREPARING"
+    READY = "READY"
+    OUT_FOR_DELIVERY = "OUT_FOR_DELIVERY"
+    DELIVERED = "DELIVERED"
+    CANCELLED = "CANCELLED"
+
+
+class SubOrderStatus(str, Enum):
+    PENDING = "PENDING"
+    CONFIRMED = "CONFIRMED"
+    REJECTED = "REJECTED"
+    PREPARING = "PREPARING"
+    READY = "READY"
+    OUT_FOR_DELIVERY = "OUT_FOR_DELIVERY"
+    DELIVERED = "DELIVERED"
+    CANCELLED = "CANCELLED"
+
+
+class TransferType(str, Enum):
+    RDC_TO_LOCAL = "RDC_TO_LOCAL"
+    RDC_TO_RDC = "RDC_TO_RDC"
+
+
+class TransferStatus(str, Enum):
+    REQUESTED = "REQUESTED"
+    APPROVED = "APPROVED"
+    IN_TRANSIT = "IN_TRANSIT"
+    RECEIVED = "RECEIVED"
+    REJECTED = "REJECTED"
+    CANCELLED = "CANCELLED"
+
+
+class SupplyStatus(str, Enum):
+    REQUESTED = "REQUESTED"
+    APPROVED = "APPROVED"
+    IN_TRANSIT = "IN_TRANSIT"
+    RECEIVED = "RECEIVED"
+    REJECTED = "REJECTED"
+    CANCELLED = "CANCELLED"
+
+
+class SupplyOrigin(str, Enum):
+    AUTO_REPLENISHMENT = "AUTO_REPLENISHMENT"
+    SUPPLIER_PROPOSAL = "SUPPLIER_PROPOSAL"
+    MANUAL = "MANUAL"
+
+
+class AlertType(str, Enum):
+    LOW_STOCK = "LOW_STOCK"
+    OUT_OF_STOCK = "OUT_OF_STOCK"
+    ANTIGASPI = "ANTIGASPI"

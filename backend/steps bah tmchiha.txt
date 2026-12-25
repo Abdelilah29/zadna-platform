@@ -1,0 +1,73 @@
+# PanierLocal Backend – Local Setup
+
+## Requirements
+- Python 3.12
+- Docker Desktop
+- Git (optional)
+
+## Step 1 – Start PostgreSQL
+
+Open CMD inside the project folder:
+
+```cmd
+docker compose up -d
+```
+
+## Step 2 – Create Python environment
+
+```cmd
+py -3.12 -m venv .venv
+.venv\Scripts\activate
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+```
+
+## Step 3 – Configure environment
+
+Create your local `.env` from the example:
+
+```cmd
+copy .env.example .env
+```
+
+Configure the local database connection to match the Docker PostgreSQL settings.
+
+For the current local development configuration, the database URL is:
+
+```env
+DATABASE_URL=postgresql+psycopg://panierlocal:panierlocal@localhost:5432/panierlocal
+```
+
+Generate your own JWT secret. Do not reuse anyone else's secret:
+
+```cmd
+python -c "from pathlib import Path; import secrets; p=Path('.env'); s=p.read_text(encoding='utf-8'); s=s.replace('JWT_SECRET=CHANGE_ME_generate_a_random_secret_of_at_least_32_characters', 'JWT_SECRET='+secrets.token_urlsafe(48)); p.write_text(s, encoding='utf-8'); print('JWT secret generated')"
+```
+
+Keep the other settings from `.env.example`, and make sure they match your local setup.
+
+## Step 4 – Apply database migrations
+
+```cmd
+alembic upgrade head
+```
+
+## Step 5 – Run the backend
+
+```cmd
+uvicorn app.main:app --reload
+```
+
+## Step 6 – Open API documentation
+
+Swagger UI:
+
+http://127.0.0.1:8000/docs
+
+Backend:
+
+http://127.0.0.1:8000
+
+The backend runs locally on port 8000.
+
+Note: This creates a separate local database. It does not copy the original developer's database or its data.

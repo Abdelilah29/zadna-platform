@@ -151,7 +151,14 @@ export function SupplierDashboardPage() {
           </Link>
         </div>
 
-        {recentOrdersQuery.isLoading ? (
+        {recentOrdersQuery.isError ? (
+          <div className="mt-4">
+            <ErrorBanner
+              message={translateApiError(recentOrdersQuery.error)}
+              onRetry={() => void recentOrdersQuery.refetch()}
+            />
+          </div>
+        ) : recentOrdersQuery.isLoading ? (
           <div className="mt-4 space-y-2.5">
             {Array.from({ length: 3 }).map((_, i) => (
               <div key={i} className="zadna-skeleton h-12 w-full rounded-btn" />

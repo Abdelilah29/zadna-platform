@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, BadgeCheck, MapPin } from 'lucide-react';
@@ -16,10 +17,12 @@ export function AdminSuppliersPage() {
   const queryClient = useQueryClient();
   const pushToast = useToastStore((s) => s.push);
   const isAr = i18n.language.toLowerCase().startsWith('ar');
+  const [page, setPage] = useState(1);
+  const pageSize = 20;
 
   const suppliersQuery = useQuery({
-    queryKey: queryKeys.adminUsers({ role: 'SUPPLIER', page: 1, page_size: 50 }),
-    queryFn: () => getAdminUsers({ role: 'SUPPLIER', page: 1, page_size: 50 }),
+    queryKey: queryKeys.adminUsers({ role: 'SUPPLIER', page, page_size: pageSize }),
+    queryFn: () => getAdminUsers({ role: 'SUPPLIER', page, page_size: pageSize }),
   });
 
   const verifyMutation = useMutation({
@@ -39,6 +42,7 @@ export function AdminSuppliersPage() {
   });
 
   const suppliers = suppliersQuery.data?.items ?? [];
+  const totalPages = Math.max(1, Math.ceil((suppliersQuery.data?.total ?? 0) / pageSize));
 
   return (
     <div className="space-y-5">
@@ -76,7 +80,10 @@ export function AdminSuppliersPage() {
             const desc = isAr ? profile?.description_ar : profile?.description_fr;
 
             return (
-              <article key={sup.id} className="surface-card flex flex-col justify-between gap-4 p-5">
+              <article
+                key={sup.id}
+                className="surface-card flex flex-col justify-between gap-4 p-5"
+              >
                 <div className="space-y-2">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
@@ -84,13 +91,14 @@ export function AdminSuppliersPage() {
                       <p className="text-xs text-charcoal/70">
                         {sup.full_name} · <Ltr>{sup.email}</Ltr>
                       </p>
+                      <p className="text-xs text-charcoal/65">
+                        <Ltr>{sup.phone}</Ltr>
+                      </p>
                     </div>
                     <span
                       className={cn(
                         'inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold text-charcoal',
-                        isVerified
-                          ? 'border-green/30 bg-green/15'
-                          : 'border-amber/35 bg-amber/15',
+                        isVerified ? 'border-green/30 bg-green/15' : 'border-amber/35 bg-amber/15',
                       )}
                     >
                       {isVerified ? (
@@ -119,12 +127,8 @@ export function AdminSuppliersPage() {
                   <Button
                     variant={isVerified ? 'secondary' : 'primary'}
                     size="sm"
-                    loading={
-                      verifyMutation.isPending && verifyMutation.variables?.id === sup.id
-                    }
-                    onClick={() =>
-                      verifyMutation.mutate({ id: sup.id, is_verified: !isVerified })
-                    }
+                    loading={verifyMutation.isPending && verifyMutation.variables?.id === sup.id}
+                    onClick={() => verifyMutation.mutate({ id: sup.id, is_verified: !isVerified })}
                   >
                     {isVerified ? t('admin.unverify') : t('admin.verify')}
                   </Button>
@@ -132,6 +136,30 @@ export function AdminSuppliersPage() {
               </article>
             );
           })}
+        </div>
+      )}
+
+      {!suppliersQuery.isLoading && (suppliersQuery.data?.total ?? 0) > pageSize && (
+        <div className="flex items-center justify-between gap-3">
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={page <= 1}
+            onClick={() => setPage((current) => Math.max(1, current - 1))}
+          >
+            {t('admin.previousPage')}
+          </Button>
+          <span className="text-xs text-charcoal/70">
+            {t('admin.pageOf', { page, totalPages })}
+          </span>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={page >= totalPages}
+            onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
+          >
+            {t('admin.nextPage')}
+          </Button>
         </div>
       )}
     </div>

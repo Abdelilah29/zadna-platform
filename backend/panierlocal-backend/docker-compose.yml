@@ -1,0 +1,21 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: panierlocal_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-panierlocal}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-panierlocal}
+      POSTGRES_DB: ${POSTGRES_DB:-panierlocal}
+    ports:
+      - "5432:5432"
+    volumes:
+      - panierlocal_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-panierlocal} -d ${POSTGRES_DB:-panierlocal}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  panierlocal_pgdata:

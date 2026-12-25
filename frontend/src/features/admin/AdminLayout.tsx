@@ -19,6 +19,8 @@ import {
 } from 'lucide-react';
 import { useAuthStore } from '@/features/auth/authStore';
 import { Ltr } from '@/components/ui/Ltr';
+import { BrandLogo } from '@/components/ui/BrandLogo';
+import { NotificationCenter } from '@/components/ui/NotificationCenter';
 import { HeritageBackground } from '@/components/ui/HeritageBackground';
 import { cn } from '@/lib/cn';
 import { hasFeature } from '@/lib/env';
@@ -111,8 +113,7 @@ export function AdminLayout() {
     <div className="flex h-full flex-col bg-olive text-cream">
       <div className="flex items-center justify-between gap-2 border-b border-cream/15 px-5 py-5">
         <div className="flex min-w-0 items-center gap-2.5">
-          <img
-            src="/icons/zadna-mark.svg"
+          <BrandLogo
             alt="ZADNA"
             className="h-9 w-9 shrink-0 rounded-btn bg-cream/95 p-0.5"
           />
@@ -219,17 +220,24 @@ export function AdminLayout() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={handleToggleLang}
-            className="zadna-btn-motion inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-btn border border-olive/15 bg-white px-3 py-1.5 text-xs font-semibold text-olive shadow-rest hover:border-olive/35"
-          >
-            <Globe className="h-4 w-4" strokeWidth={1.75} />
-            <span>{lang === 'fr' ? t('common.switchToAr') : t('common.switchToFr')}</span>
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            <NotificationCenter />
+            <button
+              type="button"
+              onClick={handleToggleLang}
+              className="zadna-btn-motion inline-flex min-h-[38px] items-center gap-1.5 rounded-btn border border-olive/15 bg-white px-3 py-1.5 text-xs font-semibold text-olive shadow-rest hover:border-olive/35"
+            >
+              <Globe className="h-4 w-4" strokeWidth={1.75} />
+              <span>{lang === 'fr' ? t('common.switchToAr') : t('common.switchToFr')}</span>
+            </button>
+          </div>
         </header>
 
-        <main className="mx-auto w-full max-w-7xl flex-1 space-y-6 px-4 py-6 sm:px-6">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="mx-auto w-full max-w-7xl flex-1 space-y-6 px-4 py-6 sm:px-6"
+        >
           <Outlet />
         </main>
       </div>

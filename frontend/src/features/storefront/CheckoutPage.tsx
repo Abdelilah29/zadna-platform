@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -6,11 +6,11 @@ import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
 import { ArrowLeft, MapPin, ShoppingBasket } from 'lucide-react';
-import { getAddresses } from '@/api/addresses';
+import { createAddress, getAddresses } from '@/api/addresses';
 import { getCart } from '@/api/cart';
 import { createOrder } from '@/api/orders';
 import { ApiClientError, translateApiError } from '@/api/errors';
-import type { Cart, CreateOrderRequest } from '@/api/types';
+import type { Address, Cart, CreateAddressRequest, CreateOrderRequest } from '@/api/types';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
@@ -22,6 +22,7 @@ import { useCartUiStore } from '@/features/storefront/cartUiStore';
 import { useWilayaStore } from '@/features/storefront/wilayaStore';
 import { hasFeature } from '@/lib/env';
 import { formatDzd, type SupportedLang } from '@/lib/format';
+import { useToastStore } from '@/components/ui/toastStore';
 
 const checkoutSchema = z
   .object({
@@ -51,6 +52,8 @@ export function CheckoutPage() {
   const selectedWilayaCode = useWilayaStore((state) => state.wilayaCode);
   const setWilayaCode = useWilayaStore((state) => state.setWilayaCode);
   const setCartOpen = useCartUiStore((state) => state.setOpen);
+  const pushToast = useToastStore((state) => state.push);
+  const [addressLabel, setAddressLabel] = useState('');
   const lang: SupportedLang = i18n.language.toLowerCase().startsWith('ar') ? 'ar' : 'fr';
 
   const cartQuery = useQuery({
@@ -68,6 +71,7 @@ export function CheckoutPage() {
     register,
     handleSubmit,
     watch,
+    getValues,
     setValue,
     formState: { errors },
   } = useForm<CheckoutValues>({
@@ -113,6 +117,27 @@ export function CheckoutPage() {
     },
   });
 
+  const saveAddressMutation = useMutation({
+    mutationFn: (body: CreateAddressRequest) => createAddress(body),
+    onSuccess: async (address) => {
+      queryClient.setQueryData<Address[]>(queryKeys.addresses, (current = []) => [
+        ...current,
+        address,
+      ]);
+      setValue('address_id', address.id, { shouldValidate: true });
+      setValue('delivery_address', '');
+      setAddressLabel('');
+      pushToast({ tone: 'success', title: t('storefront.addressSaved') });
+    },
+    onError: (error) => {
+      pushToast({
+        tone: 'error',
+        title: translateApiError(error),
+        requestId: error instanceof ApiClientError ? error.requestId : null,
+      });
+    },
+  });
+
   useEffect(() => {
     if (user?.role === 'CUSTOMER') return;
     if (!user) {
@@ -143,6 +168,25 @@ export function CheckoutPage() {
     }
     orderMutation.mutate({ body, key: keyForAttempt.current.key });
   });
+
+  const handleSaveAddress = () => {
+    const values = getValues();
+    const wilayaCode = cartQuery.data?.wilaya_code;
+    const label = addressLabel.trim();
+    const address = values.delivery_address.trim();
+    const phone = values.delivery_phone.trim();
+    if (!label || !address || !phone || wilayaCode === null || wilayaCode === undefined) {
+      pushToast({ tone: 'error', title: t('storefront.addressSaveNeedsFields') });
+      return;
+    }
+
+    saveAddressMutation.mutate({
+      label,
+      wilaya_code: wilayaCode,
+      address,
+      phone,
+    });
+  };
 
   if (user && user.role !== 'CUSTOMER') {
     return <ErrorBanner message={t('errors.FORBIDDEN')} requestId={null} />;
@@ -321,6 +365,35 @@ export function CheckoutPage() {
               <p className="mt-1 text-xs text-terracotta">{t('storefront.phoneRequired')}</p>
             )}
           </div>
+
+          {hasFeature('s13c') && !selectedAddress && (
+            <div className="space-y-3 rounded-btn border border-olive/10 bg-cream/45 p-3.5">
+              <div>
+                <label
+                  htmlFor="address_label"
+                  className="block text-sm font-medium text-charcoal"
+                >
+                  {t('storefront.saveAddressLabel')}
+                </label>
+                <input
+                  id="address_label"
+                  type="text"
+                  value={addressLabel}
+                  onChange={(event) => setAddressLabel(event.target.value)}
+                  className="mt-1.5 w-full rounded-btn border border-olive/20 bg-white px-3.5 py-2.5 text-sm"
+                />
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                loading={saveAddressMutation.isPending}
+                onClick={handleSaveAddress}
+                className="w-full"
+              >
+                {t('storefront.saveAddress')}
+              </Button>
+            </div>
+          )}
 
           <div>
             <label htmlFor="customer_note" className="block text-sm font-medium text-charcoal">

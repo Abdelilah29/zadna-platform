@@ -1,3 +1,4 @@
+import Decimal from 'decimal.js';
 import type {
   Address,
   Alert,
@@ -1062,74 +1063,85 @@ export function createSeedDb(): MockDb {
     ),
   ];
 
-  // Inventory at LOC-ALG (Alger 16) + RDC-N (so COMING_SOON & UNAVAILABLE states exist)
-  const inventories: MockInventoryRecord[] = products.slice(0, 23).flatMap((p, i) => {
-    const isUnit = p.unit_type === 'UNIT';
-    // Product 1 (Tomates): anti-gaspi active (>48h, fresh, >10kg)
-    // Product 7 (Poivrons): anti-gaspi active (>60h, fresh, >10kg)
-    // Product 5 (Figues): LOW_STOCK (<= min_threshold)
-    // Product 12 (Jben): COMING_SOON (local 0, RDC-N > 0)
-    // Product 22 (Fraises): UNAVAILABLE (local 0, RDC-N 0)
-    let localAvail = isUnit ? '35' : '42.500';
-    let rdcAvail = isUnit ? '120' : '250.000';
-    let status: InventoryRow['status'] = 'AVAILABLE';
-    let harvestedAt: string | null = p.is_fresh ? hoursAgo(12) : null;
-    let antigaspi = false;
+  const localWarehouses = warehouses.filter(
+    (warehouse) => warehouse.type === 'LOCAL_WILAYA' && warehouse.is_active,
+  );
+  const regionalWarehouses = warehouses.filter(
+    (warehouse) => warehouse.type === 'REGIONAL_DC' && warehouse.is_active,
+  );
 
-    if (i === 0 || i === 6) {
-      harvestedAt = hoursAgo(58);
-      antigaspi = true;
-      localAvail = '38.000';
-    } else if (i === 4) {
-      localAvail = '4.500';
-      status = 'LOW_STOCK';
-    } else if (i === 11) {
-      localAvail = '0';
-      status = 'OUT_OF_STOCK';
-    } else if (i === 21) {
-      localAvail = '0.000';
-      rdcAvail = '0.000';
-      status = 'OUT_OF_STOCK';
-    }
+  // Seed stock throughout served regions so catalog availability follows the selected wilaya.
+  const inventories: MockInventoryRecord[] = products
+    .filter((product) => product.is_active)
+    .flatMap((p, i) => {
+      const isUnit = p.unit_type === 'UNIT';
+      // Product 1 (Tomates): anti-gaspi active (>48h, fresh, >10kg)
+      // Product 7 (Poivrons): anti-gaspi active (>60h, fresh, >10kg)
+      // Product 5 (Figues): LOW_STOCK (<= min_threshold)
+      // Product 12 (Jben): COMING_SOON (local 0, RDC-N > 0)
+      // Product 22 (Fraises): UNAVAILABLE (local 0, RDC-N 0)
+      let localAvail = isUnit ? '35' : '42.500';
+      let rdcAvail = isUnit ? '120' : '250.000';
+      let status: InventoryRow['status'] = 'AVAILABLE';
+      let harvestedAt: string | null = p.is_fresh ? hoursAgo(12) : null;
+      let antigaspi = false;
 
-    const minThreshold = isUnit ? '10' : '10.000';
-    const reorderQty = isUnit ? '50' : '50.000';
+      if (i === 0 || i === 6) {
+        harvestedAt = hoursAgo(58);
+        antigaspi = true;
+        localAvail = '38.000';
+      } else if (i === 4) {
+        localAvail = '4.500';
+        status = 'LOW_STOCK';
+      } else if (i === 11) {
+        localAvail = '0';
+        status = 'OUT_OF_STOCK';
+      } else if (i === 21) {
+        localAvail = '0.000';
+        rdcAvail = '0.000';
+        status = 'OUT_OF_STOCK';
+      }
 
-    return [
-      {
-        id: `66666666-6666-4666-8666-666666661${String(i + 1).padStart(3, '0')}`,
-        warehouse_id: DEMO_IDS.locAlger,
+      const minThreshold = isUnit ? '10' : '10.000';
+      const reorderQty = isUnit ? '50' : '50.000';
+
+      const productRef = { id: p.id, sku: p.sku, name_fr: p.name_fr, unit_type: p.unit_type };
+      const localInventory = localWarehouses.map((warehouse, warehouseIndex) => ({
+        id: `66666666-6666-4666-8666-${String(666666661000 + warehouseIndex * 10_000 + i + 1).padStart(12, '0')}`,
+        warehouse_id: warehouse.id,
         product_id: p.id,
-        warehouse: { id: DEMO_IDS.locAlger, code: 'LOC-ALG', name_fr: 'Entrepôt Alger' },
-        product: { id: p.id, sku: p.sku, name_fr: p.name_fr, unit_type: p.unit_type },
+        warehouse: { id: warehouse.id, code: warehouse.code, name_fr: warehouse.name_fr },
+        product: productRef,
         available_qty: localAvail,
-        reserved_qty: i === 0 ? '2.000' : '0',
-        incoming_qty: i === 11 ? '40' : '0',
+        reserved_qty:
+          warehouse.id === DEMO_IDS.locAlger ? (i === 0 ? '2.000' : i === 2 ? '1' : '0') : '0',
+        incoming_qty: warehouse.id === DEMO_IDS.locAlger && i === 11 ? '40' : '0',
         min_threshold: minThreshold,
         reorder_qty: reorderQty,
         harvested_at: harvestedAt,
         status,
         antigaspi_active: antigaspi,
         updated_at: nowIso,
-      },
-      {
-        id: `66666666-6666-4666-8666-666666662${String(i + 1).padStart(3, '0')}`,
-        warehouse_id: DEMO_IDS.rdcNorth,
+      }));
+      const regionalInventory = regionalWarehouses.map((warehouse, warehouseIndex) => ({
+        id: `66666666-6666-4666-8666-${String(666666662000 + warehouseIndex * 10_000 + i + 1).padStart(12, '0')}`,
+        warehouse_id: warehouse.id,
         product_id: p.id,
-        warehouse: { id: DEMO_IDS.rdcNorth, code: 'RDC-N', name_fr: 'RDC Nord (Rouiba)' },
-        product: { id: p.id, sku: p.sku, name_fr: p.name_fr, unit_type: p.unit_type },
+        warehouse: { id: warehouse.id, code: warehouse.code, name_fr: warehouse.name_fr },
+        product: productRef,
         available_qty: rdcAvail,
         reserved_qty: '0',
         incoming_qty: '0',
         min_threshold: isUnit ? '25' : '30.000',
         reorder_qty: isUnit ? '100' : '150.000',
         harvested_at: harvestedAt,
-        status: rdcAvail === '0.000' ? 'OUT_OF_STOCK' : 'AVAILABLE',
+        status: new Decimal(rdcAvail).gt(0) ? 'AVAILABLE' : 'OUT_OF_STOCK',
         antigaspi_active: false,
         updated_at: nowIso,
-      },
-    ];
-  });
+      }));
+
+      return [...localInventory, ...regionalInventory];
+    });
 
   const orderId = '77777777-7777-4777-8777-777777777001';
   const subOrder1Id = '88888888-8888-4888-8888-888888888001';
@@ -1296,6 +1308,31 @@ export function createSeedDb(): MockDb {
       shipped_at: null,
       received_at: null,
     },
+    {
+      id: 'cccccccc-cccc-4ccc-8ccc-ccccccccc002',
+      request_number: 'SUP-000046',
+      origin: 'SUPPLIER_PROPOSAL',
+      status: 'REQUESTED',
+      product: {
+        id: products[2].id,
+        name_fr: products[2].name_fr,
+        unit_type: products[2].unit_type,
+      },
+      supplier: { id: DEMO_IDS.supplier2, farm_name_fr: 'Huilerie Kabylie' },
+      dest_warehouse: { id: DEMO_IDS.rdcNorth, code: 'RDC-N', name_fr: 'RDC Nord (Rouiba)' },
+      qty_requested: '12',
+      qty_received: null,
+      quality_approved: null,
+      qa_note: null,
+      harvested_at: null,
+      delivery_info: null,
+      quality_photo_url: null,
+      supplier_invoice_url: null,
+      created_at: hoursAgo(4),
+      approved_at: null,
+      shipped_at: null,
+      received_at: null,
+    },
   ];
 
   const transfers: Transfer[] = [
@@ -1347,6 +1384,6 @@ export function createSeedDb(): MockDb {
     ratings: [],
     nextOrderSeq: 124,
     nextTransferSeq: 13,
-    nextSupplySeq: 46,
+    nextSupplySeq: 47,
   };
 }

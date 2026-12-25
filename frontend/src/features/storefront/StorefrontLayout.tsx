@@ -18,6 +18,8 @@ import {
 import { getWilayas } from '@/api/reference';
 import { queryKeys } from '@/api/queryKeys';
 import { HeritageBackground } from '@/components/ui/HeritageBackground';
+import { BrandLogo } from '@/components/ui/BrandLogo';
+import { NotificationCenter } from '@/components/ui/NotificationCenter';
 import { Ltr } from '@/components/ui/Ltr';
 import { useToastStore } from '@/components/ui/toastStore';
 import {
@@ -127,15 +129,12 @@ export function StorefrontLayout() {
       <header className="sticky top-0 z-30 border-b border-olive/10 bg-white/95 shadow-sticky backdrop-blur-sm">
         <div className="mx-auto flex h-16 max-w-page items-center justify-between gap-2 px-4 md:gap-4 md:px-6">
           <div className="flex items-center gap-2 sm:gap-3">
-            <Link to="/" className="flex items-center gap-2">
-              <img
-                src="/icons/zadna-mark.svg"
-                alt="ZADNA"
-                className="h-9 w-9 shrink-0 rounded-btn border border-olive/10"
+            <Link to="/" className="flex items-center">
+              <BrandLogo
+                variant="wordmark"
+                alt="ZADNA | زادنا"
+                className="h-10 w-20 shrink-0 sm:w-28"
               />
-              <span className="hidden font-sora text-base font-bold text-olive sm:inline">
-                <Ltr>ZADNA</Ltr> <span className="font-arabic font-semibold">| زادنا</span>
-              </span>
             </Link>
 
             <button
@@ -167,6 +166,7 @@ export function StorefrontLayout() {
           </form>
 
           <div className="flex items-center gap-2">
+            <NotificationCenter />
             {!isMobileAppCustomer && (
               <nav
                 aria-label={t('storefront.navWebsite')}
@@ -262,7 +262,11 @@ export function StorefrontLayout() {
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto w-full max-w-page flex-1 px-4 py-5 md:px-6 md:py-7">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-page flex-1 px-4 py-5 md:px-6 md:py-7"
+      >
         <Outlet />
       </main>
 

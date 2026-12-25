@@ -6,10 +6,12 @@ import type {
   OrderStatus,
   SystemSettings,
   Transfer,
+  TransferType,
 } from '@/api/types';
 import type { OverrideTransferRequest } from '@/api/governance';
 import { getDb, updateDb } from '@/mocks/db';
 import { getAuthenticatedUser, jsonError, jsonOk } from '@/mocks/helpers';
+import { applyReservedOrderStockMovement, planReservedOrderStock } from '@/mocks/orderStock';
 
 function getAdmin(request: Request) {
   const auth = getAuthenticatedUser(request);
@@ -88,18 +90,28 @@ export const governanceHandlers = [
       return jsonError(400, 'BAD_REQUEST', 'Invalid JSON body');
     }
 
+    const invalidSettings =
+      (body.antigaspi_hours !== undefined &&
+        (!Number.isInteger(body.antigaspi_hours) || body.antigaspi_hours < 1)) ||
+      (body.antigaspi_discount_pct !== undefined &&
+        (!Number.isInteger(body.antigaspi_discount_pct) ||
+          body.antigaspi_discount_pct < 1 ||
+          body.antigaspi_discount_pct > 90)) ||
+      (body.delivery_fee_dzd !== undefined &&
+        (!Number.isInteger(body.delivery_fee_dzd) || body.delivery_fee_dzd < 0));
+    if (invalidSettings) {
+      return jsonError(422, 'VALIDATION_ERROR', 'One or more settings values are out of range');
+    }
+
     updateDb((draft) => {
       if (body.antigaspi_hours !== undefined) {
-        draft.settings.antigaspi_hours = Math.max(1, Number(body.antigaspi_hours) || 48);
+        draft.settings.antigaspi_hours = body.antigaspi_hours;
       }
       if (body.antigaspi_discount_pct !== undefined) {
-        draft.settings.antigaspi_discount_pct = Math.min(
-          90,
-          Math.max(1, Number(body.antigaspi_discount_pct) || 40),
-        );
+        draft.settings.antigaspi_discount_pct = body.antigaspi_discount_pct;
       }
       if (body.delivery_fee_dzd !== undefined) {
-        draft.settings.delivery_fee_dzd = Math.max(0, Number(body.delivery_fee_dzd) || 0);
+        draft.settings.delivery_fee_dzd = body.delivery_fee_dzd;
       }
     });
 
@@ -127,11 +139,29 @@ export const governanceHandlers = [
       return jsonError(422, 'VALIDATION_ERROR', 'Reason is required');
     }
 
+    const activeSubOrders = db.subOrders.filter(
+      (subOrder) =>
+        subOrder.order_id === order.id &&
+        subOrder.status !== 'CANCELLED' &&
+        subOrder.status !== 'REJECTED' &&
+        subOrder.status !== 'DELIVERED',
+    );
+    const stockPlan = planReservedOrderStock(db, order, activeSubOrders);
+    if (!stockPlan.adjustments) {
+      return jsonError(409, 'STATE_CONFLICT', 'Reserved stock cannot be released for this order', {
+        product_id: stockPlan.conflictProductId,
+      });
+    }
+
     updateDb((draft) => {
+      applyReservedOrderStockMovement(draft, stockPlan.adjustments, true);
       const target = draft.orders.find((o) => o.id === order.id);
       if (!target) return;
       target.status = 'CANCELLED';
       for (const so of draft.subOrders.filter((s) => s.order_id === order.id)) {
+        if (so.status === 'CANCELLED' || so.status === 'REJECTED' || so.status === 'DELIVERED') {
+          continue;
+        }
         so.status = 'CANCELLED';
         so.rejection_reason = body.reason!.trim();
         so.allowed_transitions = [];
@@ -147,9 +177,13 @@ export const governanceHandlers = [
       delivery_failed: _df,
       delivery_fail_reason: _dfr,
       pod_photo_url: _pod,
+      sub_orders: _subOrders,
       ...rest
     } = refreshed;
-    return jsonOk(rest);
+    const subOrders = getDb()
+      .subOrders.filter((subOrder) => subOrder.order_id === order.id)
+      .map(({ order_id: _orderId, supplier_id: _supplierId, ...subOrder }) => subOrder);
+    return jsonOk({ ...rest, sub_orders: subOrders });
   }),
 
   http.post('*/api/v1/admin/transfers/override', async ({ request }) => {
@@ -168,29 +202,61 @@ export const governanceHandlers = [
     }
 
     const db = getDb();
+    if (body.source_warehouse_id === body.dest_warehouse_id) {
+      return jsonError(422, 'VALIDATION_ERROR', 'Source and destination must be different');
+    }
     const src = db.warehouses.find((w) => w.id === body.source_warehouse_id);
     const dst = db.warehouses.find((w) => w.id === body.dest_warehouse_id);
-    const prod = db.products.find((p) => p.id === body.product_id);
-    if (!src || !dst || !prod) {
+    if (!src || !dst) {
       return jsonError(404, 'NOT_FOUND', 'Warehouse or product not found');
+    }
+    const expectedType: TransferType = dst.type === 'REGIONAL_DC' ? 'RDC_TO_RDC' : 'RDC_TO_LOCAL';
+    if (
+      src.type !== 'REGIONAL_DC' ||
+      body.transfer_type !== expectedType ||
+      !Array.isArray(body.items) ||
+      body.items.length === 0
+    ) {
+      return jsonError(422, 'VALIDATION_ERROR', 'Invalid emergency transfer details');
+    }
+
+    const transferItems: Transfer['items'] = [];
+    for (const item of body.items) {
+      if (!item || typeof item.product_id !== 'string' || typeof item.qty_requested !== 'string') {
+        return jsonError(
+          422,
+          'VALIDATION_ERROR',
+          'Each transfer item requires a product and quantity',
+        );
+      }
+      let quantity: Decimal;
+      try {
+        quantity = new Decimal(item.qty_requested);
+      } catch {
+        return jsonError(422, 'INVALID_QUANTITY', 'Override quantity must be positive');
+      }
+      if (!quantity.isFinite() || quantity.lte(0)) {
+        return jsonError(422, 'INVALID_QUANTITY', 'Override quantity must be positive');
+      }
+      const product = db.products.find((candidate) => candidate.id === item.product_id);
+      if (!product) return jsonError(404, 'NOT_FOUND', 'Warehouse or product not found');
+      transferItems.push({
+        product: { id: product.id, name_fr: product.name_fr },
+        qty_requested: item.qty_requested,
+        qty_shipped: null,
+        qty_received: null,
+      });
     }
 
     const now = new Date().toISOString();
     const tr: Transfer = {
       id: crypto.randomUUID(),
       transfer_number: `TRF-${String(db.nextTransferSeq).padStart(6, '0')}`,
-      transfer_type: dst.type === 'REGIONAL_DC' ? 'RDC_TO_RDC' : 'RDC_TO_LOCAL',
+      transfer_type: body.transfer_type,
       status: 'APPROVED',
       source_warehouse: { id: src.id, code: src.code, name_fr: src.name_fr },
       dest_warehouse: { id: dst.id, code: dst.code, name_fr: dst.name_fr },
-      items: [
-        {
-          product: { id: prod.id, name_fr: prod.name_fr },
-          qty_requested: body.quantity,
-          qty_shipped: null,
-          qty_received: null,
-        },
-      ],
+      items: transferItems,
       estimated_arrival_at: null,
       created_at: now,
       approved_at: now,
@@ -214,9 +280,7 @@ export const governanceHandlers = [
     }
 
     const db = getDb();
-    const order = db.orders.find(
-      (o) => o.id === params.orderId && o.customer_id === auth.user.id,
-    );
+    const order = db.orders.find((o) => o.id === params.orderId && o.customer_id === auth.user.id);
     if (!order) return jsonError(404, 'NOT_FOUND', 'Order not found');
     if (order.status !== 'DELIVERED') {
       return jsonError(409, 'STATE_CONFLICT', 'Order must be DELIVERED before rating');

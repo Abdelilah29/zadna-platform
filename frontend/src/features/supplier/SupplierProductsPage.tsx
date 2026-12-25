@@ -27,6 +27,7 @@ import { isApiClientError, translateApiError } from '@/api/errors';
 import { useAuthStore } from '@/features/auth/authStore';
 import { DataTable } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
+import { CloudinaryImageUpload } from '@/components/ui/CloudinaryImageUpload';
 import { Modal } from '@/components/ui/Modal';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
@@ -41,26 +42,56 @@ const decimalPositive = z
   .trim()
   .refine((v) => /^\d+(\.\d{1,3})?$/.test(v) && Number(v) > 0, 'Must be > 0');
 
+const positiveMoney = z
+  .string()
+  .trim()
+  .refine((v) => /^\d+(\.\d{1,2})?$/.test(v) && Number(v) > 0, 'Must be > 0');
+
 const decimalNonNegative = z
   .string()
   .trim()
   .refine((v) => /^\d+(\.\d{1,3})?$/.test(v) && Number(v) >= 0, 'Must be >= 0');
 
-const productFormSchema = z.object({
-  sku: z.string().trim().min(2).max(40),
-  name_fr: z.string().trim().min(2).max(120),
-  name_ar: z.string().trim().min(2).max(120),
-  description_fr: z.string().trim().max(500),
-  description_ar: z.string().trim().max(500),
-  category_id: z.string().trim().min(1),
-  unit_type: z.enum(['UNIT', 'WEIGHT_KG']),
-  base_price_dzd: decimalPositive,
-  qty_step: decimalPositive,
-  min_order_qty: decimalPositive,
-  antigaspi_stock_threshold: decimalNonNegative,
-  is_fresh: z.boolean(),
-  image_url: z.string().trim().optional(),
-});
+const productFormSchema = z
+  .object({
+    sku: z.string().trim().min(2).max(40),
+    name_fr: z.string().trim().min(2).max(120),
+    name_ar: z.string().trim().min(2).max(120),
+    description_fr: z.string().trim().max(500),
+    description_ar: z.string().trim().max(500),
+    category_id: z.string().trim().min(1),
+    unit_type: z.enum(['UNIT', 'WEIGHT_KG']),
+    base_price_dzd: positiveMoney,
+    qty_step: decimalPositive,
+    min_order_qty: decimalPositive,
+    antigaspi_stock_threshold: decimalNonNegative,
+    is_fresh: z.boolean(),
+    image_url: z
+      .string()
+      .trim()
+      .optional()
+      .refine((value) => {
+        if (!value) return true;
+        if (/^\/products\/[a-z0-9-]+\.jpg$/i.test(value)) return true;
+        try {
+          return ['http:', 'https:'].includes(new URL(value).protocol);
+        } catch {
+          return false;
+        }
+      }),
+  })
+  .superRefine((values, ctx) => {
+    if (values.unit_type !== 'UNIT') return;
+    for (const field of ['qty_step', 'min_order_qty', 'antigaspi_stock_threshold'] as const) {
+      if (!Number.isInteger(Number(values[field]))) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [field],
+          message: 'Unit quantities must be whole numbers',
+        });
+      }
+    }
+  });
 
 type ProductFormValues = z.infer<typeof productFormSchema>;
 
@@ -132,6 +163,7 @@ export function SupplierProductsPage() {
     register,
     handleSubmit,
     reset,
+    setValue,
     watch,
     formState: { errors },
   } = useForm<ProductFormValues>({
@@ -252,7 +284,10 @@ export function SupplierProductsPage() {
               {product.image_url ? (
                 <img
                   src={product.image_url}
+                  width={1024}
+                  height={1024}
                   alt={displayName}
+                  loading="lazy"
                   className="h-10 w-10 shrink-0 rounded-btn border border-olive/10 object-cover"
                 />
               ) : (
@@ -275,9 +310,7 @@ export function SupplierProductsPage() {
         header: t('supplier.colCategory'),
         accessorFn: (row) => categoryMap.get(row.category_id) ?? '—',
         cell: ({ getValue }) => (
-          <span className="whitespace-nowrap text-xs text-charcoal/80">
-            {String(getValue())}
-          </span>
+          <span className="whitespace-nowrap text-xs text-charcoal/80">{String(getValue())}</span>
         ),
       },
       {
@@ -457,6 +490,12 @@ export function SupplierProductsPage() {
         <ErrorBanner
           message={translateApiError(productsQuery.error)}
           onRetry={() => void productsQuery.refetch()}
+        />
+      )}
+      {categoriesQuery.isError && (
+        <ErrorBanner
+          message={translateApiError(categoriesQuery.error)}
+          onRetry={() => void categoriesQuery.refetch()}
         />
       )}
 
@@ -696,11 +735,15 @@ export function SupplierProductsPage() {
                 {t('supplier.formImageUrl')}
               </label>
               <input
-                type="url"
+                type="text"
                 dir="ltr"
                 {...register('image_url')}
                 placeholder="https://res.cloudinary.com/..."
                 className="mt-1 block w-full rounded-btn border border-olive/20 bg-white px-3 py-2 text-sm"
+              />
+              <CloudinaryImageUpload
+                label={t('supplier.uploadImage')}
+                onUpload={(url) => setValue('image_url', url, { shouldDirty: true })}
               />
             </div>
 
@@ -724,7 +767,10 @@ export function SupplierProductsPage() {
                 {watched.image_url?.trim() ? (
                   <img
                     src={watched.image_url.trim()}
+                    width={800}
+                    height={600}
                     alt={previewName}
+                    loading="lazy"
                     className="h-full w-full object-cover"
                   />
                 ) : (

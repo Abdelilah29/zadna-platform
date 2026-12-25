@@ -127,7 +127,11 @@ export function ComponentsShowcasePage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-page space-y-6 px-4 py-6 md:px-6">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto max-w-page space-y-6 px-4 py-6 md:px-6"
+      >
         {/* Buttons */}
         <section className="surface-card p-6">
           <h2 className="text-lg font-bold text-charcoal">Buttons</h2>

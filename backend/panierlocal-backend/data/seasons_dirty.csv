@@ -1,0 +1,20 @@
+name_fr,name_ar,produce_type,months
+Tomate,طماطم,VEGETABLE,5;6;7;8;9;10
+  tomate ,طماطم,VEGETABLE,5;6;7;8;9;10
+Courgette,كوسة,VEGETABLE,4;5;6;7;8;9
+Clémentine,مندرين,FRUIT,11;12;1;2
+Orange Thomson,برتقال,FRUIT,12;1;2;3
+Fraise,فراولة,FRUIT,3;4;5;6
+Pomme de terre,بطاطا,VEGETABLE,1;2;3;4;5;6;10;11;12
+Oignon,بصل,VEGETABLE,1;2;3;4;5;6;7;8;9;10;11;12
+Carotte,جزر,VEGETABLE,1;2;3;4;5;10;11;12
+Poivron,فلفل,VEGETABLE,6;7;8;9;10
+Aubergine,باذنجان,VEGETABLE,6;7;8;9;10
+Grenade,رمان,FRUIT,9;10;11;12
+Figue de Barbarie,تين شوكي,FRUIT,7;8;9
+Datte Deglet Nour,تمر دقلة نور,FRUIT,10;11;12;1;2
+Artichaut,قرنون,VEGETABLE,12;1;2;3;4
+Chou-fleur,قرنبيط,VEGETABLE,11;12;1;2;3
+,منتج بدون اسم,VEGETABLE,1;2
+Produit Mois Invalide,منتج خاطئ,FRUIT,13;14
+Produit Type Inconnu,نوع خاطئ,UNKNOWN,5;6

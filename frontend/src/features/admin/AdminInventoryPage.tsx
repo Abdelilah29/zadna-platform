@@ -14,13 +14,16 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { Ltr } from '@/components/ui/Ltr';
 import { useToastStore } from '@/components/ui/toastStore';
-import type { InventoryRow } from '@/api/types';
+import type { InventoryRow, InventoryStatus } from '@/api/types';
 
 export function AdminInventoryPage() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const pushToast = useToastStore((s) => s.push);
   const [warehouseId, setWarehouseId] = useState('');
+  const [status, setStatus] = useState<InventoryStatus | ''>('');
+  const [page, setPage] = useState(1);
+  const pageSize = 20;
 
   const warehousesQuery = useQuery({
     queryKey: queryKeys.adminWarehouses(),
@@ -30,14 +33,16 @@ export function AdminInventoryPage() {
   const invQuery = useQuery({
     queryKey: queryKeys.warehouseInventory({
       warehouse_id: warehouseId || undefined,
-      page: 1,
-      page_size: 50,
+      status: status || undefined,
+      page,
+      page_size: pageSize,
     }),
     queryFn: () =>
       getWarehouseInventory({
         warehouse_id: warehouseId || undefined,
-        page: 1,
-        page_size: 50,
+        status: status || undefined,
+        page,
+        page_size: pageSize,
       }),
   });
 
@@ -48,11 +53,13 @@ export function AdminInventoryPage() {
         queryClient.invalidateQueries({ queryKey: ['warehouse', 'inventory'] }),
         queryClient.invalidateQueries({ queryKey: ['transfers'] }),
         queryClient.invalidateQueries({ queryKey: ['alerts'] }),
+        queryClient.invalidateQueries({ queryKey: ['rdc', 'supplies'] }),
       ]);
       pushToast({
         tone: 'success',
         title: t('inventory.replenishmentDone', {
           transfers: report.transfers_created,
+          supplies: report.supply_requests_created,
           low: report.low_stock_detected,
         }),
       });
@@ -103,6 +110,12 @@ export function AdminInventoryPage() {
         cell: ({ getValue }) => <Ltr>{String(getValue())}</Ltr>,
       },
       {
+        id: 'incoming',
+        header: t('inventory.colIncoming'),
+        accessorKey: 'incoming_qty',
+        cell: ({ getValue }) => <Ltr>{String(getValue())}</Ltr>,
+      },
+      {
         id: 'threshold',
         header: t('inventory.colThreshold'),
         accessorKey: 'min_threshold',
@@ -136,19 +149,49 @@ export function AdminInventoryPage() {
         </Button>
       </div>
 
-      <div className="surface-card p-4">
-        <select
-          value={warehouseId}
-          onChange={(e) => setWarehouseId(e.target.value)}
-          className="rounded-btn border border-olive/20 bg-white px-3 py-2 text-sm"
-        >
-          <option value="">{t('inventory.selectWarehouse')}</option>
-          {(warehousesQuery.data ?? []).map((w) => (
-            <option key={w.id} value={w.id}>
-              {w.code} — {w.name_fr}
-            </option>
-          ))}
-        </select>
+      <div className="surface-card flex flex-col gap-3 p-4 sm:flex-row">
+        <label className="flex flex-col gap-1 text-xs font-semibold sm:max-w-sm">
+          {t('inventory.colWarehouse')}
+          <select
+            aria-label={t('inventory.colWarehouse')}
+            value={warehouseId}
+            onChange={(e) => {
+              setWarehouseId(e.target.value);
+              setPage(1);
+            }}
+            className="rounded-btn border border-olive/20 bg-white px-3 py-2 text-sm font-normal"
+          >
+            <option value="">{t('inventory.selectWarehouse')}</option>
+            {(warehousesQuery.data ?? []).map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.code} — {w.name_fr}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-xs font-semibold sm:max-w-xs">
+          {t('inventory.filterStatus')}
+          <select
+            aria-label={t('inventory.filterStatus')}
+            value={status}
+            onChange={(e) => {
+              setStatus(e.target.value as InventoryStatus | '');
+              setPage(1);
+            }}
+            className="rounded-btn border border-olive/20 bg-white px-3 py-2 text-sm font-normal"
+          >
+            <option value="">{t('inventory.allStatuses')}</option>
+            <option value="AVAILABLE">{t('inventory.statusAvailable')}</option>
+            <option value="LOW_STOCK">{t('inventory.statusLowStock')}</option>
+            <option value="OUT_OF_STOCK">{t('inventory.statusOutOfStock')}</option>
+          </select>
+        </label>
+        {warehousesQuery.isError && (
+          <ErrorBanner
+            message={translateApiError(warehousesQuery.error)}
+            onRetry={() => void warehousesQuery.refetch()}
+          />
+        )}
       </div>
 
       {invQuery.isError && (
@@ -162,6 +205,10 @@ export function AdminInventoryPage() {
         data={invQuery.data?.items ?? []}
         columns={columns}
         loading={invQuery.isLoading}
+        page={page}
+        pageSize={pageSize}
+        total={invQuery.data?.total ?? 0}
+        onPageChange={setPage}
         emptyState={
           <EmptyState
             icon={<Package className="h-6 w-6" strokeWidth={1.75} />}

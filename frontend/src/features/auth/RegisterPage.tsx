@@ -12,6 +12,8 @@ import { queryKeys } from '@/api/queryKeys';
 import { isApiClientError, translateApiError } from '@/api/errors';
 import { getHomePathForRole, useAuthStore } from '@/features/auth/authStore';
 import { Ltr } from '@/components/ui/Ltr';
+import { BrandLogo } from '@/components/ui/BrandLogo';
+import { CloudinaryImageUpload } from '@/components/ui/CloudinaryImageUpload';
 import type { SupportedLang } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
@@ -126,18 +128,11 @@ export function RegisterPage() {
   };
 
   return (
-    <div className="relative min-h-screen bg-cream px-4 py-10">
+    <main id="main-content" tabIndex={-1} className="relative min-h-screen bg-cream px-4 py-10">
       <div className="mx-auto w-full max-w-xl space-y-5">
         <div className="flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-2.5">
-            <img
-              src="/icons/zadna-mark.svg"
-              alt="ZADNA"
-              className="h-9 w-9 rounded-btn border border-olive/10"
-            />
-            <span className="font-sora text-base font-bold text-olive">
-              <Ltr>ZADNA</Ltr> <span className="font-arabic">| زادنا</span>
-            </span>
+          <Link to="/" className="flex items-center">
+            <BrandLogo variant="wordmark" className="h-12 w-24 sm:w-32" alt="ZADNA | زادنا" />
           </Link>
 
           <button
@@ -197,11 +192,16 @@ export function RegisterPage() {
           <form onSubmit={handleSubmit(onSubmit)} className="mt-5 space-y-4" noValidate>
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="block text-sm font-medium text-charcoal">
+                <label
+                  htmlFor="register-full-name"
+                  className="block text-sm font-medium text-charcoal"
+                >
                   {t('auth.fullName')}
                 </label>
                 <input
+                  id="register-full-name"
                   type="text"
+                  autoComplete="name"
                   {...register('full_name')}
                   className="mt-1.5 block w-full rounded-btn border border-olive/20 bg-white px-3.5 py-2.5 text-sm"
                 />
@@ -211,12 +211,16 @@ export function RegisterPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-charcoal">{t('auth.phone')}</label>
+                <label htmlFor="register-phone" className="block text-sm font-medium text-charcoal">
+                  {t('auth.phone')}
+                </label>
                 <input
+                  id="register-phone"
                   type="tel"
+                  autoComplete="tel"
                   dir="ltr"
                   {...register('phone')}
-                  placeholder="0550123456"
+                  placeholder="0550123456…"
                   className="mt-1.5 block w-full rounded-btn border border-olive/20 bg-white px-3.5 py-2.5 text-sm"
                 />
                 {errors.phone && (
@@ -227,9 +231,14 @@ export function RegisterPage() {
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="block text-sm font-medium text-charcoal">{t('auth.email')}</label>
+                <label htmlFor="register-email" className="block text-sm font-medium text-charcoal">
+                  {t('auth.email')}
+                </label>
                 <input
+                  id="register-email"
                   type="email"
+                  autoComplete="email"
+                  spellCheck={false}
                   dir="ltr"
                   {...register('email')}
                   className="mt-1.5 block w-full rounded-btn border border-olive/20 bg-white px-3.5 py-2.5 text-sm"
@@ -240,11 +249,17 @@ export function RegisterPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-charcoal">
+                <label
+                  htmlFor="register-password"
+                  className="block text-sm font-medium text-charcoal"
+                >
                   {t('auth.password')}
                 </label>
                 <input
+                  id="register-password"
                   type="password"
+                  autoComplete="new-password"
+                  spellCheck={false}
                   dir="ltr"
                   {...register('password')}
                   className="mt-1.5 block w-full rounded-btn border border-olive/20 bg-white px-3.5 py-2.5 text-sm"
@@ -259,11 +274,16 @@ export function RegisterPage() {
               <div className="space-y-4 rounded-card-compact border border-olive/15 bg-cream/50 p-4">
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
-                    <label className="block text-sm font-medium text-charcoal">
+                    <label
+                      htmlFor="supplier-farm-name-fr"
+                      className="block text-sm font-medium text-charcoal"
+                    >
                       {t('auth.farmNameFr')}
                     </label>
                     <input
+                      id="supplier-farm-name-fr"
                       type="text"
+                      autoComplete="off"
                       {...register('farm_name_fr')}
                       className="mt-1.5 block w-full rounded-btn border border-olive/20 bg-white px-3.5 py-2 text-sm"
                     />
@@ -272,11 +292,16 @@ export function RegisterPage() {
                     )}
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-charcoal">
+                    <label
+                      htmlFor="supplier-farm-name-ar"
+                      className="block text-sm font-medium text-charcoal"
+                    >
                       {t('auth.farmNameAr')}
                     </label>
                     <input
+                      id="supplier-farm-name-ar"
                       type="text"
+                      autoComplete="off"
                       dir="rtl"
                       {...register('farm_name_ar')}
                       className="mt-1.5 block w-full rounded-btn border border-olive/20 bg-white px-3.5 py-2 text-sm"
@@ -289,10 +314,14 @@ export function RegisterPage() {
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
-                    <label className="block text-sm font-medium text-charcoal">
+                    <label
+                      htmlFor="supplier-wilaya"
+                      className="block text-sm font-medium text-charcoal"
+                    >
                       {t('auth.wilaya')}
                     </label>
                     <select
+                      id="supplier-wilaya"
                       {...register('wilaya_code')}
                       className="mt-1.5 block w-full rounded-btn border border-olive/20 bg-white px-3 py-2 text-sm"
                     >
@@ -304,11 +333,16 @@ export function RegisterPage() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-charcoal">
+                    <label
+                      htmlFor="supplier-address"
+                      className="block text-sm font-medium text-charcoal"
+                    >
                       {t('auth.address')}
                     </label>
                     <input
+                      id="supplier-address"
                       type="text"
+                      autoComplete="street-address"
                       {...register('address')}
                       className="mt-1.5 block w-full rounded-btn border border-olive/20 bg-white px-3.5 py-2 text-sm"
                     />
@@ -320,11 +354,16 @@ export function RegisterPage() {
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
-                    <label className="block text-sm font-medium text-charcoal">
+                    <label
+                      htmlFor="supplier-description-fr"
+                      className="block text-sm font-medium text-charcoal"
+                    >
                       {t('auth.descriptionFr')}
                     </label>
                     <textarea
+                      id="supplier-description-fr"
                       rows={2}
+                      autoComplete="off"
                       {...register('description_fr')}
                       className="mt-1.5 block w-full rounded-btn border border-olive/20 bg-white px-3.5 py-2 text-sm"
                     />
@@ -333,12 +372,17 @@ export function RegisterPage() {
                     )}
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-charcoal">
+                    <label
+                      htmlFor="supplier-description-ar"
+                      className="block text-sm font-medium text-charcoal"
+                    >
                       {t('auth.descriptionAr')}
                     </label>
                     <textarea
+                      id="supplier-description-ar"
                       rows={2}
                       dir="rtl"
+                      autoComplete="off"
                       {...register('description_ar')}
                       className="mt-1.5 block w-full rounded-btn border border-olive/20 bg-white px-3.5 py-2 text-sm"
                     />
@@ -349,15 +393,27 @@ export function RegisterPage() {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-charcoal">
+                  <label
+                    htmlFor="supplier-logo-url"
+                    className="block text-sm font-medium text-charcoal"
+                  >
                     {t('auth.logoUrl')}
                   </label>
                   <input
+                    id="supplier-logo-url"
                     type="url"
+                    autoComplete="url"
+                    spellCheck={false}
                     dir="ltr"
                     {...register('logo_url')}
-                    placeholder="https://res.cloudinary.com/..."
+                    placeholder="https://res.cloudinary.com/…"
                     className="mt-1.5 block w-full rounded-btn border border-olive/20 bg-white px-3.5 py-2 text-sm"
+                  />
+                  <CloudinaryImageUpload
+                    label={t('auth.uploadLogo')}
+                    onUpload={(url) =>
+                      setValue('logo_url', url, { shouldDirty: true, shouldValidate: true })
+                    }
                   />
                 </div>
               </div>
@@ -385,6 +441,6 @@ export function RegisterPage() {
           </p>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

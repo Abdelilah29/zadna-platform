@@ -44,7 +44,7 @@ export function WarehouseDashboardPage() {
     let unassigned = 0;
 
     for (const order of orders) {
-      if (!order.delivery_agent && order.status !== 'DELIVERED' && order.status !== 'CANCELLED') {
+      if (!order.delivery_agent && order.status === 'READY') {
         unassigned += 1;
       }
       for (const so of order.sub_orders) {
@@ -90,6 +90,12 @@ export function WarehouseDashboardPage() {
         <ErrorBanner
           message={translateApiError(ordersQuery.error)}
           onRetry={() => void ordersQuery.refetch()}
+        />
+      )}
+      {agentsQuery.isError && (
+        <ErrorBanner
+          message={translateApiError(agentsQuery.error)}
+          onRetry={() => void agentsQuery.refetch()}
         />
       )}
 

@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: panierlocal
+          POSTGRES_PASSWORD: panierlocal
+          POSTGRES_DB: panierlocal_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U panierlocal -d panierlocal_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://panierlocal:panierlocal@localhost:5432/panierlocal_test
+      TEST_DATABASE_URL: postgresql+psycopg://panierlocal:panierlocal@localhost:5432/panierlocal_test
+      JWT_SECRET: ci-only-secret-at-least-32-characters-long
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: ruff check .
+      - run: black --check .
+      - name: Migrations (up, down, up)
+        run: |
+          alembic upgrade head
+          alembic downgrade base
+          alembic upgrade head
+      - run: pytest -q --cov=app --cov-report=term-missing

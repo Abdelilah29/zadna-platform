@@ -36,6 +36,8 @@ export function ProductCard({ product }: { product: Product }) {
         {product.image_url ? (
           <img
             src={product.image_url}
+            width={800}
+            height={600}
             alt={title}
             className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
             loading="lazy"

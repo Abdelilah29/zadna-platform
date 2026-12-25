@@ -1,14 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import type { ColumnDef } from '@tanstack/react-table';
-import { Plus, Search, Users } from 'lucide-react';
-import {
-  createAdminUser,
-  getAdminUsers,
-  getAdminWarehouses,
-  updateAdminUser,
-} from '@/api/admin';
+import { Pencil, Plus, Search, Users } from 'lucide-react';
+import { createAdminUser, getAdminUsers, getAdminWarehouses, updateAdminUser } from '@/api/admin';
 import { queryKeys } from '@/api/queryKeys';
 import { isApiClientError, translateApiError } from '@/api/errors';
 import { DataTable } from '@/components/ui/DataTable';
@@ -19,7 +14,7 @@ import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { Ltr } from '@/components/ui/Ltr';
 import { useToastStore } from '@/components/ui/toastStore';
 import { cn } from '@/lib/cn';
-import type { User, UserRole } from '@/api/types';
+import type { User, UserRole, Warehouse } from '@/api/types';
 
 const ROLES: UserRole[] = [
   'CUSTOMER',
@@ -30,12 +25,27 @@ const ROLES: UserRole[] = [
   'ADMIN',
 ];
 
-const STAFF_ROLES: Array<Extract<UserRole, 'LOCAL_MGR' | 'REGIONAL_MGR' | 'DELIVERY_AGENT' | 'ADMIN'>> = [
-  'LOCAL_MGR',
-  'REGIONAL_MGR',
-  'DELIVERY_AGENT',
-  'ADMIN',
-];
+const STAFF_ROLES: Array<
+  Extract<UserRole, 'LOCAL_MGR' | 'REGIONAL_MGR' | 'DELIVERY_AGENT' | 'ADMIN'>
+> = ['LOCAL_MGR', 'REGIONAL_MGR', 'DELIVERY_AGENT', 'ADMIN'];
+
+function assignableWarehouses(
+  warehouses: Warehouse[],
+  role: UserRole,
+  currentWarehouseId?: string,
+): Warehouse[] {
+  const expectedType =
+    role === 'REGIONAL_MGR'
+      ? 'REGIONAL_DC'
+      : role === 'LOCAL_MGR' || role === 'DELIVERY_AGENT'
+        ? 'LOCAL_WILAYA'
+        : null;
+  return warehouses.filter(
+    (warehouse) =>
+      (!expectedType || warehouse.type === expectedType) &&
+      (warehouse.is_active || warehouse.id === currentWarehouseId),
+  );
+}
 
 export function AdminUsersPage() {
   const { t } = useTranslation();
@@ -43,10 +53,16 @@ export function AdminUsersPage() {
   const pushToast = useToastStore((s) => s.push);
 
   const [roleFilter, setRoleFilter] = useState<'' | UserRole>('');
+  const [activeFilter, setActiveFilter] = useState<'' | 'true' | 'false'>('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [editUser, setEditUser] = useState<User | null>(null);
+  const [editFullName, setEditFullName] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [editWarehouseId, setEditWarehouseId] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -61,6 +77,7 @@ export function AdminUsersPage() {
   const usersQuery = useQuery({
     queryKey: queryKeys.adminUsers({
       role: roleFilter || undefined,
+      is_active: activeFilter === '' ? undefined : activeFilter === 'true',
       q: search.trim() || undefined,
       page,
       page_size: 20,
@@ -68,6 +85,7 @@ export function AdminUsersPage() {
     queryFn: () =>
       getAdminUsers({
         role: roleFilter || undefined,
+        is_active: activeFilter === '' ? undefined : activeFilter === 'true',
         q: search.trim() || undefined,
         page,
         page_size: 20,
@@ -126,6 +144,40 @@ export function AdminUsersPage() {
       });
     },
   });
+
+  const updateUserMutation = useMutation({
+    mutationFn: () =>
+      updateAdminUser(editUser!.id, {
+        full_name: editFullName.trim(),
+        phone: editPhone.trim(),
+        ...(editUser!.role !== 'CUSTOMER' && editUser!.role !== 'SUPPLIER'
+          ? { assigned_warehouse_id: editWarehouseId || null }
+          : {}),
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
+      pushToast({ tone: 'success', title: t('admin.userUpdated') });
+      setEditUser(null);
+      setEditError(null);
+    },
+    onError: (err) => {
+      const msg = translateApiError(err);
+      setEditError(msg);
+      pushToast({
+        tone: 'error',
+        title: msg,
+        requestId: isApiClientError(err) ? err.requestId : null,
+      });
+    },
+  });
+
+  const openEditUser = useCallback((user: User) => {
+    setEditUser(user);
+    setEditFullName(user.full_name);
+    setEditPhone(user.phone);
+    setEditWarehouseId(user.assigned_warehouse?.id ?? '');
+    setEditError(null);
+  }, []);
 
   const columns = useMemo<ColumnDef<User, unknown>[]>(
     () => [
@@ -186,25 +238,36 @@ export function AdminUsersPage() {
         header: t('admin.colActions'),
         enableSorting: false,
         cell: ({ row }) => (
-          <Button
-            variant={row.original.is_active ? 'secondary' : 'primary'}
-            size="sm"
-            loading={
-              toggleActiveMutation.isPending && toggleActiveMutation.variables?.id === row.original.id
-            }
-            onClick={() =>
-              toggleActiveMutation.mutate({
-                id: row.original.id,
-                is_active: !row.original.is_active,
-              })
-            }
-          >
-            {row.original.is_active ? t('admin.deactivate') : t('admin.activate')}
-          </Button>
+          <div className="flex items-center gap-1.5">
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />}
+              onClick={() => openEditUser(row.original)}
+            >
+              {t('admin.edit')}
+            </Button>
+            <Button
+              variant={row.original.is_active ? 'secondary' : 'primary'}
+              size="sm"
+              loading={
+                toggleActiveMutation.isPending &&
+                toggleActiveMutation.variables?.id === row.original.id
+              }
+              onClick={() =>
+                toggleActiveMutation.mutate({
+                  id: row.original.id,
+                  is_active: !row.original.is_active,
+                })
+              }
+            >
+              {row.original.is_active ? t('admin.deactivate') : t('admin.activate')}
+            </Button>
+          </div>
         ),
       },
     ],
-    [t, toggleActiveMutation],
+    [openEditUser, t, toggleActiveMutation],
   );
 
   return (
@@ -259,6 +322,20 @@ export function AdminUsersPage() {
             </option>
           ))}
         </select>
+
+        <select
+          value={activeFilter}
+          onChange={(e) => {
+            setActiveFilter(e.target.value as '' | 'true' | 'false');
+            setPage(1);
+          }}
+          aria-label={t('admin.filterStatus')}
+          className="rounded-btn border border-olive/20 bg-white px-3 py-2 text-sm"
+        >
+          <option value="">{t('admin.allStatuses')}</option>
+          <option value="true">{t('admin.active')}</option>
+          <option value="false">{t('admin.inactive')}</option>
+        </select>
       </div>
 
       {usersQuery.isError && (
@@ -298,7 +375,19 @@ export function AdminUsersPage() {
             <Button
               variant="primary"
               loading={createMutation.isPending}
-              onClick={() => createMutation.mutate()}
+              onClick={() => {
+                if (
+                  !fullName.trim() ||
+                  !email.trim() ||
+                  !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ||
+                  !phone.trim() ||
+                  !password
+                ) {
+                  setFormError(t('admin.requiredFields'));
+                  return;
+                }
+                createMutation.mutate();
+              }}
             >
               {t('admin.create')}
             </Button>
@@ -307,6 +396,9 @@ export function AdminUsersPage() {
       >
         <div className="space-y-4">
           {formError && <ErrorBanner message={formError} />}
+          {warehousesQuery.isError && (
+            <ErrorBanner message={translateApiError(warehousesQuery.error)} />
+          )}
           <div>
             <label className="block text-xs font-semibold">{t('admin.formFullName')}</label>
             <input
@@ -353,7 +445,10 @@ export function AdminUsersPage() {
               <label className="block text-xs font-semibold">{t('admin.formRole')}</label>
               <select
                 value={role}
-                onChange={(e) => setRole(e.target.value as typeof role)}
+                onChange={(e) => {
+                  setRole(e.target.value as typeof role);
+                  setWarehouseId('');
+                }}
                 className="mt-1 block w-full rounded-btn border border-olive/20 bg-white px-3 py-2 text-sm"
               >
                 {STAFF_ROLES.map((r) => (
@@ -372,13 +467,87 @@ export function AdminUsersPage() {
               className="mt-1 block w-full rounded-btn border border-olive/20 bg-white px-3 py-2 text-sm"
             >
               <option value="">{t('admin.noWarehouse')}</option>
-              {(warehousesQuery.data ?? []).map((w) => (
+              {assignableWarehouses(warehousesQuery.data ?? [], role).map((w) => (
                 <option key={w.id} value={w.id}>
                   {w.code} — {w.name_fr}
                 </option>
               ))}
             </select>
           </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={Boolean(editUser)}
+        onClose={() => setEditUser(null)}
+        title={t('admin.editUser')}
+        size="md"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setEditUser(null)}>
+              {t('admin.cancel')}
+            </Button>
+            <Button
+              variant="primary"
+              loading={updateUserMutation.isPending}
+              onClick={() => {
+                if (!editFullName.trim() || !editPhone.trim()) {
+                  setEditError(t('admin.requiredFields'));
+                  return;
+                }
+                updateUserMutation.mutate();
+              }}
+            >
+              {t('admin.save')}
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          {editError && <ErrorBanner message={editError} />}
+          {warehousesQuery.isError && (
+            <ErrorBanner message={translateApiError(warehousesQuery.error)} />
+          )}
+          <div>
+            <label className="block text-xs font-semibold">{t('admin.formFullName')}</label>
+            <input
+              type="text"
+              value={editFullName}
+              onChange={(e) => setEditFullName(e.target.value)}
+              className="mt-1 block w-full rounded-btn border border-olive/20 px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold">{t('admin.formPhone')}</label>
+            <input
+              type="tel"
+              dir="ltr"
+              value={editPhone}
+              onChange={(e) => setEditPhone(e.target.value)}
+              className="mt-1 block w-full rounded-btn border border-olive/20 px-3 py-2 text-sm"
+            />
+          </div>
+          {editUser && editUser.role !== 'CUSTOMER' && editUser.role !== 'SUPPLIER' && (
+            <div>
+              <label className="block text-xs font-semibold">{t('admin.formWarehouse')}</label>
+              <select
+                value={editWarehouseId}
+                onChange={(e) => setEditWarehouseId(e.target.value)}
+                className="mt-1 block w-full rounded-btn border border-olive/20 bg-white px-3 py-2 text-sm"
+              >
+                <option value="">{t('admin.noWarehouse')}</option>
+                {assignableWarehouses(
+                  warehousesQuery.data ?? [],
+                  editUser.role,
+                  editUser.assigned_warehouse?.id,
+                ).map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.code} — {w.name_fr}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
       </Modal>
     </div>

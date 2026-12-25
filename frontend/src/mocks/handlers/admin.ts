@@ -38,6 +38,89 @@ function normalizeName(raw: string): string {
     .trim();
 }
 
+function parseCsvRow(raw: string, delimiter: ',' | ';'): string[] | null {
+  const fields: string[] = [];
+  let value = '';
+  let inQuotes = false;
+
+  for (let index = 0; index < raw.length; index += 1) {
+    const char = raw[index];
+    if (char === '"') {
+      if (inQuotes && raw[index + 1] === '"') {
+        value += '"';
+        index += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (char === delimiter && !inQuotes) {
+      fields.push(value.trim());
+      value = '';
+    } else {
+      value += char;
+    }
+  }
+
+  if (inQuotes) return null;
+  fields.push(value.trim());
+  return fields;
+}
+
+function detectCsvDelimiter(raw: string): ',' | ';' {
+  let commas = 0;
+  let semicolons = 0;
+  let inQuotes = false;
+  for (let index = 0; index < raw.length; index += 1) {
+    const char = raw[index];
+    if (char === '"' && raw[index + 1] === '"' && inQuotes) {
+      index += 1;
+    } else if (char === '"') {
+      inQuotes = !inQuotes;
+    } else if (!inQuotes && char === ',') {
+      commas += 1;
+    } else if (!inQuotes && char === ';') {
+      semicolons += 1;
+    }
+  }
+  return semicolons > commas ? ';' : ',';
+}
+
+function isCsvHeader(fields: string[]): boolean {
+  const normalized = fields.map((field) => normalizeName(field).replace(/[\s-]+/g, '_'));
+  return (
+    /^(name|name_display|nom|produit)$/.test(normalized[0] ?? '') &&
+    /^(type|produce_type)$/.test(normalized[1] ?? '') &&
+    /^(months_mask|months)$/.test(normalized[2] ?? '')
+  );
+}
+
+function isValidCategoryParent(
+  categories: Category[],
+  categoryId: string | null,
+  parentId: string | null,
+): boolean {
+  if (parentId === null) return true;
+  if (parentId === categoryId) return false;
+
+  let parent = categories.find((category) => category.id === parentId);
+  if (!parent) return false;
+  while (parent) {
+    if (parent.id === categoryId) return false;
+    parent = parent.parent_id
+      ? categories.find((category) => category.id === parent?.parent_id)
+      : undefined;
+  }
+  return true;
+}
+
+function isPositiveDecimal(value: string): boolean {
+  try {
+    const decimal = new Decimal(value);
+    return decimal.isFinite() && decimal.gt(0);
+  } catch {
+    return false;
+  }
+}
+
 export const adminHandlers = [
   // USERS
   http.get('*/api/v1/admin/users', ({ request }) => {
@@ -89,8 +172,17 @@ export const adminHandlers = [
       return jsonError(400, 'BAD_REQUEST', 'Invalid JSON body');
     }
 
-    if (!body.full_name?.trim() || !body.email?.trim() || !body.phone?.trim() || !body.password) {
+    if (
+      !body.full_name?.trim() ||
+      !body.email?.trim() ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email.trim()) ||
+      !body.phone?.trim() ||
+      !body.password
+    ) {
       return jsonError(422, 'VALIDATION_ERROR', 'Missing required user fields');
+    }
+    if (!['LOCAL_MGR', 'REGIONAL_MGR', 'DELIVERY_AGENT', 'ADMIN'].includes(body.role)) {
+      return jsonError(422, 'VALIDATION_ERROR', 'Only staff accounts can be created');
     }
 
     const db = getDb();
@@ -100,8 +192,24 @@ export const adminHandlers = [
     }
 
     const wh = body.assigned_warehouse_id
-      ? db.warehouses.find((w) => w.id === body.assigned_warehouse_id) ?? null
+      ? (db.warehouses.find((w) => w.id === body.assigned_warehouse_id) ?? null)
       : null;
+    if (body.assigned_warehouse_id && !wh) {
+      return jsonError(422, 'VALIDATION_ERROR', 'Assigned warehouse does not exist');
+    }
+    if (wh && !wh.is_active) {
+      return jsonError(422, 'VALIDATION_ERROR', 'Assigned warehouse is inactive');
+    }
+    if (
+      wh &&
+      (body.role === 'LOCAL_MGR' || body.role === 'DELIVERY_AGENT') &&
+      wh.type !== 'LOCAL_WILAYA'
+    ) {
+      return jsonError(422, 'VALIDATION_ERROR', 'Role and warehouse types do not match');
+    }
+    if (wh && body.role === 'REGIONAL_MGR' && wh.type !== 'REGIONAL_DC') {
+      return jsonError(422, 'VALIDATION_ERROR', 'Role and warehouse types do not match');
+    }
 
     const record: MockUserRecord = {
       id: crypto.randomUUID(),
@@ -142,6 +250,34 @@ export const adminHandlers = [
     const db = getDb();
     const existing = db.users.find((u) => u.id === params.userId);
     if (!existing) return jsonError(404, 'NOT_FOUND', 'User not found');
+    if (
+      (body.full_name !== undefined &&
+        (typeof body.full_name !== 'string' || !body.full_name.trim())) ||
+      (body.phone !== undefined && (typeof body.phone !== 'string' || !body.phone.trim())) ||
+      (body.is_active !== undefined && typeof body.is_active !== 'boolean')
+    ) {
+      return jsonError(422, 'VALIDATION_ERROR', 'Invalid user update fields');
+    }
+    if (body.assigned_warehouse_id) {
+      const warehouse = db.warehouses.find((w) => w.id === body.assigned_warehouse_id);
+      if (
+        !warehouse ||
+        (!warehouse.is_active && existing.assigned_warehouse?.id !== warehouse.id)
+      ) {
+        return jsonError(
+          422,
+          'VALIDATION_ERROR',
+          'Assigned warehouse does not exist or is inactive',
+        );
+      }
+      if (
+        ((existing.role === 'LOCAL_MGR' || existing.role === 'DELIVERY_AGENT') &&
+          warehouse.type !== 'LOCAL_WILAYA') ||
+        (existing.role === 'REGIONAL_MGR' && warehouse.type !== 'REGIONAL_DC')
+      ) {
+        return jsonError(422, 'VALIDATION_ERROR', 'Role and warehouse types do not match');
+      }
+    }
 
     let updated: User | undefined;
     updateDb((draft) => {
@@ -152,7 +288,7 @@ export const adminHandlers = [
       if (body.is_active !== undefined) target.is_active = Boolean(body.is_active);
       if (body.assigned_warehouse_id !== undefined) {
         const wh = body.assigned_warehouse_id
-          ? draft.warehouses.find((w) => w.id === body.assigned_warehouse_id) ?? null
+          ? (draft.warehouses.find((w) => w.id === body.assigned_warehouse_id) ?? null)
           : null;
         target.assigned_warehouse = wh
           ? { id: wh.id, code: wh.code, name_fr: wh.name_fr, type: wh.type }
@@ -180,6 +316,9 @@ export const adminHandlers = [
       (u) => u.id === params.supplierId && u.role === 'SUPPLIER' && u.supplier_profile,
     );
     if (!existing) return jsonError(404, 'NOT_FOUND', 'Supplier not found');
+    if (typeof body.is_verified !== 'boolean') {
+      return jsonError(422, 'VALIDATION_ERROR', 'is_verified must be a boolean');
+    }
 
     let updated: User | undefined;
     updateDb((draft) => {
@@ -240,6 +379,17 @@ export const adminHandlers = [
     const db = getDb();
     const existing = db.products.find((p) => p.id === params.productId);
     if (!existing) return jsonError(404, 'NOT_FOUND', 'Product not found');
+    if (
+      (body.name_fr !== undefined && (typeof body.name_fr !== 'string' || !body.name_fr.trim())) ||
+      (body.name_ar !== undefined && (typeof body.name_ar !== 'string' || !body.name_ar.trim())) ||
+      (body.description_fr !== undefined && typeof body.description_fr !== 'string') ||
+      (body.description_ar !== undefined && typeof body.description_ar !== 'string') ||
+      (body.base_price_dzd !== undefined &&
+        (typeof body.base_price_dzd !== 'string' || !isPositiveDecimal(body.base_price_dzd))) ||
+      (body.is_active !== undefined && typeof body.is_active !== 'boolean')
+    ) {
+      return jsonError(422, 'VALIDATION_ERROR', 'Invalid product update fields');
+    }
 
     let updated: SupplierProduct | undefined;
     updateDb((draft) => {
@@ -250,14 +400,9 @@ export const adminHandlers = [
       if (body.description_fr !== undefined) target.description_fr = body.description_fr.trim();
       if (body.description_ar !== undefined) target.description_ar = body.description_ar.trim();
       if (body.base_price_dzd !== undefined) {
-        try {
-          const dec = new Decimal(body.base_price_dzd);
-          if (dec.gt(0)) target.base_price_dzd = dec.toFixed(2);
-        } catch {
-          // ignore invalid decimal
-        }
+        target.base_price_dzd = new Decimal(body.base_price_dzd).toFixed(2);
       }
-      if (body.is_active !== undefined) target.is_active = Boolean(body.is_active);
+      if (body.is_active !== undefined) target.is_active = body.is_active;
       target.updated_at = new Date().toISOString();
       updated = { ...target };
     });
@@ -304,6 +449,9 @@ export const adminHandlers = [
       parent_id: body.parent_id ?? null,
       sort_order: Number(body.sort_order) || 0,
     };
+    if (!isValidCategoryParent(db.categories, null, newCat.parent_id)) {
+      return jsonError(422, 'VALIDATION_ERROR', 'Invalid parent category');
+    }
 
     updateDb((draft) => {
       draft.categories.push(newCat);
@@ -326,6 +474,23 @@ export const adminHandlers = [
     const db = getDb();
     const existing = db.categories.find((c) => c.id === params.categoryId);
     if (!existing) return jsonError(404, 'NOT_FOUND', 'Category not found');
+    if (
+      (body.slug !== undefined && (typeof body.slug !== 'string' || !body.slug.trim())) ||
+      (body.name_fr !== undefined && (typeof body.name_fr !== 'string' || !body.name_fr.trim())) ||
+      (body.name_ar !== undefined && (typeof body.name_ar !== 'string' || !body.name_ar.trim()))
+    ) {
+      return jsonError(422, 'VALIDATION_ERROR', 'Category fields cannot be empty');
+    }
+    const nextSlug = body.slug?.trim().toLowerCase() ?? existing.slug;
+    if (
+      db.categories.some((category) => category.id !== existing.id && category.slug === nextSlug)
+    ) {
+      return jsonError(409, 'DUPLICATE', 'Category slug already exists');
+    }
+    const nextParentId = body.parent_id === undefined ? existing.parent_id : body.parent_id;
+    if (!isValidCategoryParent(db.categories, existing.id, nextParentId)) {
+      return jsonError(422, 'VALIDATION_ERROR', 'Invalid parent category');
+    }
 
     let updated: Category | undefined;
     updateDb((draft) => {
@@ -334,7 +499,8 @@ export const adminHandlers = [
       if (body.slug !== undefined) target.slug = body.slug.trim().toLowerCase();
       if (body.name_fr !== undefined) target.name_fr = body.name_fr.trim();
       if (body.name_ar !== undefined) target.name_ar = body.name_ar.trim();
-      if (body.parent_id !== undefined) target.parent_id = body.parent_id;
+      if (body.parent_id !== undefined)
+        if (body.parent_id !== undefined) target.parent_id = body.parent_id;
       if (body.sort_order !== undefined) target.sort_order = Number(body.sort_order) || 0;
       updated = { ...target };
     });
@@ -350,8 +516,13 @@ export const adminHandlers = [
     const exists = db.categories.some((c) => c.id === params.categoryId);
     if (!exists) return jsonError(404, 'NOT_FOUND', 'Category not found');
     const used = db.products.some((p) => p.category_id === params.categoryId);
-    if (used) {
-      return jsonError(409, 'STATE_CONFLICT', 'Category is still linked to products');
+    const hasChildren = db.categories.some((category) => category.parent_id === params.categoryId);
+    if (used || hasChildren) {
+      return jsonError(
+        409,
+        'STATE_CONFLICT',
+        'Category is still linked to products or child categories',
+      );
     }
 
     updateDb((draft) => {
@@ -365,7 +536,11 @@ export const adminHandlers = [
   http.get('*/api/v1/admin/wilayas', ({ request }) => {
     const admin = getAdmin(request);
     if (admin.error) return admin.error;
-    return jsonOk(getDb().wilayas.slice().sort((a, b) => a.code - b.code));
+    return jsonOk(
+      getDb()
+        .wilayas.slice()
+        .sort((a, b) => a.code - b.code),
+    );
   }),
 
   http.patch('*/api/v1/admin/wilayas/:code', async ({ request, params }) => {
@@ -383,6 +558,9 @@ export const adminHandlers = [
     const db = getDb();
     const existing = db.wilayas.find((w) => w.code === codeNum);
     if (!existing) return jsonError(404, 'NOT_FOUND', 'Wilaya not found');
+    if (typeof body.is_served !== 'boolean') {
+      return jsonError(422, 'VALIDATION_ERROR', 'is_served must be a boolean');
+    }
 
     updateDb((draft) => {
       const target = draft.wilayas.find((w) => w.code === codeNum);
@@ -419,6 +597,37 @@ export const adminHandlers = [
     const codeNorm = body.code.trim().toUpperCase();
     if (db.warehouses.some((w) => w.code.toUpperCase() === codeNorm)) {
       return jsonError(409, 'DUPLICATE', 'Warehouse code already exists');
+    }
+    if (
+      !['LOCAL_WILAYA', 'REGIONAL_DC'].includes(body.type) ||
+      !['NORTH', 'EAST', 'WEST', 'SOUTH'].includes(body.region)
+    ) {
+      return jsonError(422, 'VALIDATION_ERROR', 'Invalid warehouse type or region');
+    }
+    if (
+      body.type === 'LOCAL_WILAYA' &&
+      (!Number.isInteger(body.wilaya_code) ||
+        (body.wilaya_code ?? 0) < 1 ||
+        (body.wilaya_code ?? 0) > 58)
+    ) {
+      return jsonError(422, 'VALIDATION_ERROR', 'Local warehouse requires a valid wilaya code');
+    }
+    if (body.type === 'REGIONAL_DC' && body.parent_rdc_id) {
+      return jsonError(
+        422,
+        'VALIDATION_ERROR',
+        'Regional distribution centres cannot have a parent',
+      );
+    }
+    if (body.parent_rdc_id) {
+      const parent = db.warehouses.find((w) => w.id === body.parent_rdc_id);
+      if (!parent || parent.type !== 'REGIONAL_DC' || !parent.is_active) {
+        return jsonError(
+          422,
+          'VALIDATION_ERROR',
+          'Parent must be an active regional distribution centre',
+        );
+      }
     }
 
     const newWh: Warehouse = {
@@ -457,6 +666,39 @@ export const adminHandlers = [
     const db = getDb();
     const existing = db.warehouses.find((w) => w.id === params.warehouseId);
     if (!existing) return jsonError(404, 'NOT_FOUND', 'Warehouse not found');
+    if (
+      (body.code !== undefined && (typeof body.code !== 'string' || !body.code.trim())) ||
+      (body.name_fr !== undefined && (typeof body.name_fr !== 'string' || !body.name_fr.trim())) ||
+      (body.name_ar !== undefined && (typeof body.name_ar !== 'string' || !body.name_ar.trim())) ||
+      (body.is_active !== undefined && typeof body.is_active !== 'boolean')
+    ) {
+      return jsonError(422, 'VALIDATION_ERROR', 'Invalid warehouse update fields');
+    }
+    const nextCode = body.code?.trim().toUpperCase() ?? existing.code;
+    if (
+      db.warehouses.some(
+        (warehouse) => warehouse.id !== existing.id && warehouse.code.toUpperCase() === nextCode,
+      )
+    ) {
+      return jsonError(409, 'DUPLICATE', 'Warehouse code already exists');
+    }
+    const nextType = body.type ?? existing.type;
+    if (!['LOCAL_WILAYA', 'REGIONAL_DC'].includes(nextType)) {
+      return jsonError(422, 'VALIDATION_ERROR', 'Invalid warehouse type');
+    }
+    const nextParentId =
+      body.parent_rdc_id === undefined ? existing.parent_rdc_id : body.parent_rdc_id;
+    if (nextParentId) {
+      const parent = db.warehouses.find((w) => w.id === nextParentId);
+      if (
+        !parent ||
+        parent.type !== 'REGIONAL_DC' ||
+        !parent.is_active ||
+        nextType !== 'LOCAL_WILAYA'
+      ) {
+        return jsonError(422, 'VALIDATION_ERROR', 'Invalid parent distribution centre');
+      }
+    }
 
     let updated: Warehouse | undefined;
     updateDb((draft) => {
@@ -472,7 +714,7 @@ export const adminHandlers = [
       if (body.address !== undefined) target.address = body.address.trim();
       if (body.latitude !== undefined) target.latitude = body.latitude.trim();
       if (body.longitude !== undefined) target.longitude = body.longitude.trim();
-      if (body.is_active !== undefined) target.is_active = Boolean(body.is_active);
+      if (body.is_active !== undefined) target.is_active = body.is_active;
       updated = { ...target };
     });
 
@@ -487,20 +729,25 @@ export const adminHandlers = [
     let formData: FormData;
     try {
       formData = await request.formData();
-    } catch {
-      return jsonError(400, 'BAD_REQUEST', 'Expected multipart/form-data with "file" field');
+    } catch (err) {
+      return jsonError(400, 'BAD_REQUEST', 'Expected multipart/form-data with "file" field', {
+        reason: err instanceof Error ? err.message : String(err),
+      });
     }
 
     const file = formData.get('file');
     if (!(file instanceof File)) {
       return jsonError(422, 'VALIDATION_ERROR', 'Missing CSV file');
     }
+    if (!file.name.toLowerCase().endsWith('.csv')) {
+      return jsonError(422, 'VALIDATION_ERROR', 'File must have a .csv extension');
+    }
 
-    const text = await file.text();
+    const text = (await file.text()).replace(/^\uFEFF/, '');
     const lines = text
       .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter(Boolean);
+      .map((raw, index) => ({ raw: raw.trim(), line: index + 1 }))
+      .filter((entry) => entry.raw);
 
     const rejectedRows: SeasonalImportReport['rejected_rows'] = [];
     let inserted = 0;
@@ -509,18 +756,30 @@ export const adminHandlers = [
     let linkedProducts = 0;
     const validTypes = new Set(['FRUIT', 'VEGETABLE', 'OTHER']);
 
-    // Skip optional header row
-    const startIdx =
-      lines.length > 0 && /name|nom|produit/i.test(lines[0]) ? 1 : 0;
+    const delimiter = lines.length > 0 ? detectCsvDelimiter(lines[0].raw) : ',';
+    const firstFields = lines.length > 0 ? parseCsvRow(lines[0].raw, delimiter) : null;
+    const startIdx = firstFields && isCsvHeader(firstFields) ? 1 : 0;
 
     updateDb((draft) => {
       for (let i = startIdx; i < lines.length; i += 1) {
-        const raw = lines[i];
-        const parts = raw.split(/[;,]/).map((p) => p.trim());
+        const { raw, line } = lines[i];
+        const parts = parseCsvRow(raw, delimiter);
+        if (!parts) {
+          rejectedRows.push({ line, raw, reason: 'Malformed CSV quoting' });
+          continue;
+        }
+        if (parts.length !== 3) {
+          rejectedRows.push({
+            line,
+            raw,
+            reason: 'Expected exactly 3 columns: name, type, months_mask',
+          });
+          continue;
+        }
         const [nameDisplay, rawType, rawMask] = parts;
         if (!nameDisplay || !rawType || !rawMask) {
           rejectedRows.push({
-            line: i + 1,
+            line,
             raw,
             reason: 'Expected 3 columns: name, type (FRUIT|VEGETABLE|OTHER), months_mask (1..4095)',
           });
@@ -530,7 +789,7 @@ export const adminHandlers = [
         const monthsMask = Number(rawMask);
         if (!validTypes.has(produceType)) {
           rejectedRows.push({
-            line: i + 1,
+            line,
             raw,
             reason: `Invalid produce_type "${rawType}"`,
           });
@@ -538,7 +797,7 @@ export const adminHandlers = [
         }
         if (!Number.isInteger(monthsMask) || monthsMask < 1 || monthsMask > 4095) {
           rejectedRows.push({
-            line: i + 1,
+            line,
             raw,
             reason: `Invalid months_mask "${rawMask}" (must be integer 1..4095)`,
           });
