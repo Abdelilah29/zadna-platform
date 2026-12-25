@@ -14,6 +14,7 @@ import { validateQuantity } from '@/lib/quantity';
 import { getDb, updateDb } from '@/mocks/db';
 import { serializeCart } from '@/mocks/cart';
 import { getAuthenticatedUser, jsonError, jsonOk } from '@/mocks/helpers';
+import { getSupplierAllowedTransitions } from '@/mocks/handlers/supplier';
 import type { MockOrderRecord, MockSubOrderRecord } from '@/mocks/seed';
 
 function getCustomer(request: Request) {
@@ -360,22 +361,101 @@ export const orderHandlers = [
   }),
 
   http.post('*/api/v1/sub-orders/:subOrderId/transitions', async ({ request, params }) => {
-    const customer = getCustomer(request);
-    if (customer.error) return customer.error;
+    const auth = getAuthenticatedUser(request);
+    if (auth.error) return auth.error;
     const body = await readTransitionRequest(request);
-    if (!body || body.to_status !== 'CANCELLED') {
-      return jsonError(403, 'FORBIDDEN', 'Customers may only cancel an eligible sub-order');
+    if (!body?.to_status) {
+      return jsonError(422, 'VALIDATION_ERROR', 'to_status is required');
     }
 
     const db = getDb();
     const subOrder = db.subOrders.find((candidate) => candidate.id === params.subOrderId);
-    const order = subOrder
-      ? db.orders.find(
-          (candidate) =>
-            candidate.id === subOrder.order_id && candidate.customer_id === customer.user.id,
-        )
-      : undefined;
-    if (!subOrder || !order) return jsonError(404, 'NOT_FOUND', 'Sub-order not found');
+    if (!subOrder) return jsonError(404, 'NOT_FOUND', 'Sub-order not found');
+    const order = db.orders.find((candidate) => candidate.id === subOrder.order_id);
+    if (!order) return jsonError(404, 'NOT_FOUND', 'Order not found');
+
+    if (auth.user.role === 'SUPPLIER') {
+      if (subOrder.supplier_id !== auth.user.id) {
+        return jsonError(404, 'NOT_FOUND', 'Sub-order not found');
+      }
+      const allowed = getSupplierAllowedTransitions(subOrder.status);
+      if (!allowed.includes(body.to_status)) {
+        return jsonError(409, 'ILLEGAL_TRANSITION', 'Transition not allowed for supplier', {
+          from: subOrder.status,
+          to: body.to_status,
+        });
+      }
+      if (body.to_status === 'REJECTED' && !body.reason?.trim()) {
+        return jsonError(422, 'VALIDATION_ERROR', 'A rejection reason is required');
+      }
+
+      const isRejecting = body.to_status === 'REJECTED';
+      const inventoryUpdates = isRejecting
+        ? subOrder.items.map((item) => {
+            const inventory = db.inventories.find(
+              (candidate) =>
+                candidate.warehouse_id === order.local_warehouse_id &&
+                candidate.product_id === item.product_id,
+            );
+            const reserved = new Decimal(inventory?.reserved_qty ?? '0');
+            const quantity = new Decimal(item.quantity);
+            return { inventory, reserved, quantity, item };
+          })
+        : [];
+
+      const now = new Date().toISOString();
+      updateDb((draft) => {
+        for (const { inventory, reserved, quantity, item } of inventoryUpdates) {
+          if (!inventory || reserved.lt(quantity)) continue;
+          const target = draft.inventories.find((candidate) => candidate.id === inventory.id);
+          if (!target) continue;
+          target.available_qty = quantityString(
+            new Decimal(target.available_qty).plus(quantity),
+            item.unit_type,
+          );
+          target.reserved_qty = quantityString(reserved.minus(quantity), item.unit_type);
+          updateInventoryStatus(target);
+        }
+
+        const targetSubOrder = draft.subOrders.find((candidate) => candidate.id === subOrder.id);
+        if (!targetSubOrder) return;
+        targetSubOrder.status = body.to_status;
+        if (body.to_status === 'CONFIRMED') targetSubOrder.confirmed_at = now;
+        if (body.to_status === 'READY') targetSubOrder.ready_at = now;
+        if (body.to_status === 'REJECTED') {
+          targetSubOrder.rejection_reason = body.reason?.trim() ?? null;
+        }
+        targetSubOrder.allowed_transitions = getSupplierAllowedTransitions(body.to_status);
+
+        const targetOrder = draft.orders.find((candidate) => candidate.id === order.id);
+        if (!targetOrder) return;
+        targetOrder.status = summarizeOrderStatus(
+          draft.subOrders
+            .filter((candidate) => candidate.order_id === order.id)
+            .map((candidate) => candidate.status),
+        );
+        targetOrder.sub_orders = draft.subOrders
+          .filter((candidate) => candidate.order_id === order.id)
+          .map(publicSubOrder);
+      });
+
+      const updated = getDb().subOrders.find((candidate) => candidate.id === subOrder.id)!;
+      const updatedOrder = getDb().orders.find((candidate) => candidate.id === order.id)!;
+      return jsonOk({
+        sub_order: publicSubOrder(updated),
+        order_status: updatedOrder.status,
+      });
+    }
+
+    if (auth.user.role !== 'CUSTOMER') {
+      return jsonError(403, 'FORBIDDEN', 'Role cannot perform this transition');
+    }
+    if (body.to_status !== 'CANCELLED') {
+      return jsonError(403, 'FORBIDDEN', 'Customers may only cancel an eligible sub-order');
+    }
+    if (order.customer_id !== auth.user.id) {
+      return jsonError(404, 'NOT_FOUND', 'Sub-order not found');
+    }
     if (!subOrder.allowed_transitions.includes('CANCELLED')) {
       return jsonError(409, 'ILLEGAL_TRANSITION', 'Sub-order cannot be cancelled', {
         from: subOrder.status,

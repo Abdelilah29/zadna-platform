@@ -1,9 +1,8 @@
 import { lazy, Suspense } from 'react';
-import { createBrowserRouter, redirect } from 'react-router-dom';
+import { createBrowserRouter } from 'react-router-dom';
 import { P0FoundationPage } from '@/app/App';
 import { RoleGuard } from '@/app/RoleGuard';
 import { registerUnauthorizedHandler } from '@/api/http';
-import { useAuthStore } from '@/features/auth/authStore';
 
 const StorefrontLayout = lazy(() =>
   import('@/features/storefront/StorefrontLayout').then((m) => ({ default: m.StorefrontLayout })),
@@ -37,8 +36,28 @@ const LoginPage = lazy(() =>
 const RegisterPage = lazy(() =>
   import('@/features/auth/RegisterPage').then((m) => ({ default: m.RegisterPage })),
 );
-const SupplierStub = lazy(() =>
-  import('@/features/supplier/StubPage').then((m) => ({ default: m.StubPage })),
+const SupplierLayout = lazy(() =>
+  import('@/features/supplier/SupplierLayout').then((m) => ({ default: m.SupplierLayout })),
+);
+const SupplierDashboardPage = lazy(() =>
+  import('@/features/supplier/SupplierDashboardPage').then((m) => ({
+    default: m.SupplierDashboardPage,
+  })),
+);
+const SupplierProductsPage = lazy(() =>
+  import('@/features/supplier/SupplierProductsPage').then((m) => ({
+    default: m.SupplierProductsPage,
+  })),
+);
+const SupplierSubOrdersPage = lazy(() =>
+  import('@/features/supplier/SupplierSubOrdersPage').then((m) => ({
+    default: m.SupplierSubOrdersPage,
+  })),
+);
+const SupplierProfilePage = lazy(() =>
+  import('@/features/supplier/SupplierProfilePage').then((m) => ({
+    default: m.SupplierProfilePage,
+  })),
 );
 const WarehouseStub = lazy(() =>
   import('@/features/warehouse/StubPage').then((m) => ({ default: m.StubPage })),
@@ -79,7 +98,6 @@ export const router = createBrowserRouter([
     children: [
       {
         index: true,
-        loader: () => (useAuthStore.getState().user ? null : redirect('/login')),
         element: withSuspense(<HomePage />),
       },
       { path: 'produits', element: withSuspense(<CatalogPage />) },
@@ -97,8 +115,14 @@ export const router = createBrowserRouter([
   { path: '/login', element: withSuspense(<LoginPage />) },
   { path: '/register', element: withSuspense(<RegisterPage />) },
   {
-    path: '/supplier/*',
-    element: <RoleGuard allowedRoles={['SUPPLIER']}>{withSuspense(<SupplierStub />)}</RoleGuard>,
+    path: '/supplier',
+    element: <RoleGuard allowedRoles={['SUPPLIER']}>{withSuspense(<SupplierLayout />)}</RoleGuard>,
+    children: [
+      { index: true, element: withSuspense(<SupplierDashboardPage />) },
+      { path: 'products', element: withSuspense(<SupplierProductsPage />) },
+      { path: 'sub-orders', element: withSuspense(<SupplierSubOrdersPage />) },
+      { path: 'profile', element: withSuspense(<SupplierProfilePage />) },
+    ],
   },
   {
     path: '/warehouse/*',
